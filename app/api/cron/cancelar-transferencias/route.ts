@@ -3,6 +3,7 @@ import { cronAutorizado } from '@/lib/cron-auth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { limpiarPendientesViejos } from '@/lib/abandonados'
 import { sincronizarPendientes } from '@/lib/rastreo'
+import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
 
 // Hasta 40 consultas de rastreo, una tras otra (límite de Skydropx: 2 por segundo)
 export const maxDuration = 300
@@ -44,8 +45,19 @@ export async function GET(request: Request) {
       rastreo = { error: 'rastreo falló' }
     }
 
+    // 4) Vitalora Rewards: acreditar ganancias vencidas (después del rastreo, que puede
+    //    marcar entregas nuevas). Un fallo aquí no detiene lo anterior.
+    let rewards: Awaited<ReturnType<typeof acreditarGananciasVencidas>> | { error: string }
+    try {
+      rewards = await acreditarGananciasVencidas()
+    } catch (e) {
+      console.error('Cron: acreditación de Rewards falló', e)
+      rewards = { error: 'acreditación de Rewards falló' }
+    }
+
     return NextResponse.json({
       rastreo,
+      rewards,
       ok: true,
       cancelados: cancelados?.length ?? 0,
       idsCancelados: (cancelados || []).map(p => p.id),

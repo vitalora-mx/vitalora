@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { restaurarPrimeraCompraSiAplica } from '@/lib/descuentos'
 import { ajustarComisionPorReembolso, type PiezaDevuelta } from '@/lib/comisiones'
+import { ajustarGananciaPorReembolso } from '@/lib/rewards-ganancias'
 import { ESTADOS_REEMBOLSABLES, puedeCancelarse } from '@/lib/estados-pedido'
 import { WHATSAPP_URL } from '@/lib/correoPedido'
 import { devolverStockUnaVez } from '@/lib/inventario'
@@ -173,6 +174,7 @@ export function calcularReembolso(pedido: any, seleccion: SeleccionItem[], inclu
 async function efectosTotal(pedido: any, reembolsoId: number | null, motivo: string, evento: 'cancelacion' | 'reembolso_total') {
   await restaurarPrimeraCompraSiAplica(pedido)
   await ajustarComisionPorReembolso(pedido.id, { total: true, reembolsoId, motivo, evento })
+  await ajustarGananciaPorReembolso(pedido.id, { total: true, reembolsoId, motivo })
 }
 
 async function marcarPiezasDevueltas(pedido: any, piezas: { pedido_item_id: number; cantidad: number }[]) {
@@ -295,7 +297,11 @@ export async function procesarReembolsoAdmin(pedidoId: number, admin: AdminQueOp
     // 7) Comisión y primera compra
     const motivoComision = `Reembolso ${quedaTotal ? 'total' : 'parcial'} del pedido ${formatearNumeroPedido(pedido.id)}`
     if (quedaTotal) await efectosTotal(pedido, fila.id, motivoComision, 'reembolso_total')
-    else await ajustarComisionPorReembolso(pedido.id, { total: false, piezas, reembolsoId: fila.id, motivo: motivoComision, evento: 'reembolso_parcial' })
+    else {
+      await ajustarComisionPorReembolso(pedido.id, { total: false, piezas, reembolsoId: fila.id, motivo: motivoComision, evento: 'reembolso_parcial' })
+      // Las piezas ya se marcaron como devueltas (paso 6): la ganancia se recalcula con lo que queda
+      await ajustarGananciaPorReembolso(pedido.id, { total: false, reembolsoId: fila.id, motivo: motivoComision })
+    }
 
     // 8) Correo al cliente
     await correoReembolsoCliente(pedido, { monto, parcial: !quedaTotal, metodo: esTransferencia ? 'transferencia' : 'mercadopago' })

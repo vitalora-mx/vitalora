@@ -3,8 +3,7 @@
 // Bienvenida con el código personal al inscribirse.
 // ============================================================
 import { Resend } from 'resend'
-import { DIAS_ACREDITACION } from '@/lib/rewards'
-import { SITIO_REWARDS as SITIO, enlaceCodigo } from '@/lib/rewards-config'
+import { SITIO_REWARDS as SITIO, DIAS_ACREDITACION, enlaceCodigo } from '@/lib/rewards-config'
 
 const escapar = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
@@ -53,4 +52,72 @@ export async function enviarBienvenidaRewards(p: { email: string; nombre: string
     console.error('Error al enviar bienvenida de Rewards:', e)
     return false
   }
+}
+
+// ------------------------------------------------------------
+// Correos de ganancias (Parte 4). Nunca llevan datos de quien compró con el código.
+// ------------------------------------------------------------
+
+const PARRAFO = 'font-size:14px;color:#555;line-height:1.8;margin:0 0 16px;'
+const puntosTexto = (n: number) => `${n.toLocaleString('es-MX')} ${Math.abs(n) === 1 ? 'punto' : 'puntos'}`
+
+function bloquePuntos(texto: string, subtitulo: string) {
+  return `<div style="background:#0E0E0E;border-radius:6px;padding:24px;text-align:center;margin:0 0 24px;">
+    <div style="font-size:30px;color:#C9A961;font-family:Georgia,serif;">${texto}</div>
+    <div style="font-size:12px;color:rgba(245,240,232,0.7);margin-top:6px;">${subtitulo}</div>
+  </div>`
+}
+
+function cuerpoRewards(titulo: string, contenido: string) {
+  return plantilla(`<div style="padding:40px 32px;">
+    <p style="font-size:11px;letter-spacing:0.25em;text-transform:uppercase;color:#C9A961;margin:0 0 12px;text-align:center;">Vitalora Rewards</p>
+    <h1 style="font-size:24px;color:#0E0E0E;margin:0 0 24px;font-weight:400;text-align:center;">${titulo}</h1>
+    ${contenido}
+    <div style="text-align:center;margin:32px 0 0;">
+      <a href="${SITIO}/cuenta?tab=rewards" target="_blank" style="display:inline-block;background:#0E0E0E;color:#C9A961;text-decoration:none;padding:14px 32px;border-radius:4px;font-size:14px;font-weight:600;letter-spacing:0.05em;">Ver mi Monedero</a>
+    </div>
+  </div>`)
+}
+
+async function enviar(para: string, asunto: string, html: string, que: string): Promise<boolean> {
+  try {
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from: 'Vitalora <hola@vitalora.com.mx>', to: para, subject: asunto, html })
+    if (error) throw error
+    return true
+  } catch (e) {
+    console.error(`Error al enviar correo de Rewards (${que}):`, e)
+    return false
+  }
+}
+
+// Ganancia pendiente: alguien (o el propio dueño) pagó un pedido con su código
+export function enviarGananciaPendiente(p: { email: string; nombre: string; puntos: number; propia: boolean; numeroPedido: string }) {
+  const origen = p.propia ? `por tu compra ${escapar(p.numeroPedido)}` : 'porque alguien compró con tu código'
+  return enviar(p.email, `Ganaste ${puntosTexto(p.puntos)} en tu Monedero Rewards`, cuerpoRewards(
+    `¡Ganaste ${puntosTexto(p.puntos)}!`,
+    `<p style="${PARRAFO}">Hola, ${escapar(p.nombre)}: ganaste puntos ${origen}.</p>
+     ${bloquePuntos(`+${p.puntos.toLocaleString('es-MX')}`, 'puntos pendientes')}
+     <p style="${PARRAFO}">Tus puntos están <strong>pendientes</strong> y pasan a <strong>disponibles</strong> ${DIAS_ACREDITACION} días después de que se entregue el pedido. Te avisaremos cuando ya puedas usarlos.</p>`,
+  ), 'ganancia pendiente')
+}
+
+// Puntos que pasaron a disponibles (uno por miembro aunque se acrediten varios pedidos)
+export function enviarPuntosDisponibles(p: { email: string; nombre: string; puntos: number; saldo: number }) {
+  return enviar(p.email, `Ya tienes ${puntosTexto(p.puntos)} disponibles en tu Monedero Rewards`, cuerpoRewards(
+    'Tus puntos ya están disponibles',
+    `<p style="${PARRAFO}">Hola, ${escapar(p.nombre)}: se acreditaron <strong>${puntosTexto(p.puntos)}</strong> en tu Monedero Rewards.</p>
+     ${bloquePuntos(p.saldo.toLocaleString('es-MX'), `puntos disponibles = $${Math.max(0, p.saldo).toLocaleString('es-MX')} de descuento en productos`)}
+     <p style="${PARRAFO}">Úsalos en tu próxima compra. <strong>Tus puntos no vencen.</strong></p>`,
+  ), 'puntos disponibles')
+}
+
+// Ajuste por cancelación o reembolso de un pedido
+export function enviarAjusteRewards(p: { email: string; nombre: string; puntos: number; eranPendientes: boolean; saldo: number }) {
+  const de = p.eranPendientes ? 'de tus puntos pendientes' : 'de tu saldo'
+  return enviar(p.email, 'Ajustamos tu Monedero Rewards', cuerpoRewards(
+    'Ajustamos tu Monedero Rewards',
+    `<p style="${PARRAFO}">Hola, ${escapar(p.nombre)}: un pedido que te había dado puntos se canceló o se reembolsó, así que ajustamos <strong>${puntosTexto(p.puntos)}</strong> ${de}.</p>
+     ${bloquePuntos(p.saldo.toLocaleString('es-MX'), 'puntos disponibles ahora')}
+     <p style="${PARRAFO}">Si tienes dudas, escríbenos a hola@vitalora.com.mx.</p>`,
+  ), 'ajuste')
 }

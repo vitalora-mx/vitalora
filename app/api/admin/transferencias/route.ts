@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import { requireAdmin } from '@/lib/admin-auth'
@@ -141,7 +142,10 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // 6) Emails de confirmación
+      // 6) Vitalora Rewards: ganancia pendiente para el dueño del código
+      await registrarGananciaPendiente(pedido)
+
+      // 7) Emails de confirmación
       await enviarEmails(pedido)
 
       return NextResponse.json({ ok: true })

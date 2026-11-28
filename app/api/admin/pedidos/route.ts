@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fijarDisponibilidad } from '@/lib/rewards-ganancias'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { puedeCambiarA, ESTADOS_CON_GUIA, PAQUETERIAS } from '@/lib/estados-pedido'
@@ -87,6 +88,7 @@ export async function PUT(req: NextRequest) {
   }
   if (cambios.estado === 'entregado') {
     await supabaseAdmin.from('pedidos').update({ entregado_at: ahora }).eq('id', id).is('entregado_at', null)
+    await fijarDisponibilidad(id)
   }
   return NextResponse.json(data)
 }

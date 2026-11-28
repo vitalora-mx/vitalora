@@ -13,6 +13,7 @@ import { createHash } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import { consultarRastreo, consultarEnvio, entornoSkydropx, type EventoRastreo } from '@/lib/skydropx'
 import { enviarCorreoEntrega, enviarAlertaRastreo } from '@/lib/correo-entrega'
+import { fijarDisponibilidad } from '@/lib/rewards-ganancias'
 
 const A_ENVIADO = ['picked_up', 'in_transit', 'last_mile']
 const ENTREGADO = ['delivered', 'delivered_to_branch']
@@ -69,6 +70,8 @@ export async function registrarEvento(pedidoId: number, ev: EventoEntrada): Prom
   if (ENTREGADO.includes(estado)) {
     await db.from('pedidos').update({ estado: 'entregado' }).eq('id', p.id).in('estado', ['pagado', 'preparando', 'enviado'])
     await db.from('pedidos').update({ entregado_at: cuando }).eq('id', p.id).is('entregado_at', null).in('estado', ['entregado', 'reembolso_parcial'])
+    // Vitalora Rewards: la ganancia se puede acreditar 15 días después de la entrega
+    await fijarDisponibilidad(p.id)
     // Correo al cliente: una sola vez (el candado es correo_entrega_at)
     const { data: tomado } = await db.from('pedidos').update({ correo_entrega_at: ahora })
       .eq('id', p.id).is('correo_entrega_at', null).in('estado', ['entregado', 'reembolso_parcial']).select('id')

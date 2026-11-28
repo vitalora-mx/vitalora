@@ -11,13 +11,13 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 
 // Interruptor del programa (vive en lib/rewards-config.ts para que el navegador lo pueda leer).
-export { REWARDS_ACTIVO, REWARDS_VISIBLE } from '@/lib/rewards-config'
+export { REWARDS_ACTIVO, REWARDS_VISIBLE, DIAS_ACREDITACION } from '@/lib/rewards-config'
+import { DIAS_ACREDITACION } from '@/lib/rewards-config'
 
 // Reglas del programa (un solo lugar).
 export const PORCENTAJE_CODIGO = 5          // descuento al usar un código Rewards (solo productos)
 export const PORCENTAJE_GANANCIA = 10       // lo que gana el dueño del código
 export const TOPE_PUNTOS_PARA_GANAR = 50    // si los puntos usados pasan de este % de (subtotal − 5%), no hay ganancia
-export const DIAS_ACREDITACION = 15         // días después de entregado_at para acreditar la ganancia
 
 export const COMO_SE_ENTERO = [
   'Instagram',

@@ -16,6 +16,9 @@ export const REWARDS_VISIBLE =
 
 export const SITIO_REWARDS = 'https://vitalora.com.mx'
 
+// Días después de la entrega (pedidos.entregado_at) para acreditar una ganancia
+export const DIAS_ACREDITACION = 15
+
 // Enlace que aplica el código solo en el checkout (components/store/CodigoDesdeEnlace.tsx)
 export function enlaceCodigo(codigo: string): string {
   return `${SITIO_REWARDS}/?codigo=${encodeURIComponent(codigo)}`

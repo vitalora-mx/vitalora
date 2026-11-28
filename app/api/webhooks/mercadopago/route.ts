@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 import { createClient } from '@supabase/supabase-js'
 import { MercadoPagoConfig, Payment } from 'mercadopago'
 import { Resend } from 'resend'
@@ -151,6 +152,12 @@ export async function POST(req: NextRequest) {
         // ════════════════════════════════════════════════════════
         if (pedido.codigo_descuento && !pedido.rewards_miembro_id) {
           await procesarComisionInfluencer(pedido)
+        }
+
+        // Vitalora Rewards: ganancia pendiente para el dueño del código.
+        // Si el pedido estaba cancelado, el pago se reembolsa solo: no hay ganancia.
+        if (estadoAnterior !== 'cancelado') {
+          await registrarGananciaPendiente(pedido)
         }
       }
     }
