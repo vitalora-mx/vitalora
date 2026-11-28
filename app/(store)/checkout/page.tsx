@@ -10,6 +10,7 @@ import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, 
 import { leerCodigoEnlace, borrarCodigoEnlace } from '@/lib/codigo-guardado'
 import { REWARDS_VISIBLE } from '@/lib/rewards-config'
 import CajaPuntos from '@/components/store/rewards/CajaPuntos'
+import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
 
 const ENVIO_GRATIS = 1000
 const COSTO_ENVIO = 99
@@ -87,7 +88,7 @@ export default function CheckoutPage() {
   const [codigoAplicado, setCodigoAplicado] = useState<{ codigo: string; tipo: string; valor: number; montoDescuento: number; descripcion: string; descuentoEnvio?: string; envioPrecioFijo?: number; ciudadRestringida?: string | null; ciudadCoincide?: boolean; esRewards?: boolean; desdeEnlace?: boolean } | null>(null)
   const [codigoError, setCodigoError] = useState('')
   // Vitalora Rewards: saldo del Monedero y puntos que el cliente quiere usar
-  const [rewards, setRewards] = useState<{ miembro: boolean; activo?: boolean; disponibles: number } | null>(null)
+  const [rewards, setRewards] = useState<{ miembro: boolean; activo?: boolean; disponibles: number; reutilizables: number; apartados: Apartado[] } | null>(null)
   const [puntosUsar, setPuntosUsar] = useState(0)
   const [avisoPuntos, setAvisoPuntos] = useState('')
   const [validandoCodigo, setValidandoCodigo] = useState(false)
@@ -201,10 +202,18 @@ export default function CheckoutPage() {
     try {
       const res = await fetchCliente('/api/rewards/saldo')
       const data = await res.json().catch(() => ({}))
-      setRewards(res.ok ? { miembro: !!data.miembro, activo: !!data.activo, disponibles: Number(data.disponibles || 0) } : null)
+      setRewards(res.ok ? { miembro: !!data.miembro, activo: !!data.activo, disponibles: Number(data.disponibles || 0), reutilizables: Number(data.reutilizables || 0), apartados: data.apartados || [] } : null)
     } catch { setRewards(null) }
   }
   useEffect(() => { if (mounted) cargarSaldoRewards() }, [mounted, user?.id])
+  // Al volver de Mercado Pago (atrás, otra pestaña o app): los puntos apartados se muestran al momento
+  useEffect(() => {
+    if (!REWARDS_VISIBLE || !mounted || !user) return
+    const alVolver = () => { if (document.visibilityState === 'visible') cargarSaldoRewards() }
+    window.addEventListener('pageshow', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => { window.removeEventListener('pageshow', alVolver); document.removeEventListener('visibilitychange', alVolver) }
+  }, [mounted, user?.id])
 
   useEffect(() => {
     if (mounted && isLoggedIn() && user && !perfilCargado) {
@@ -346,8 +355,8 @@ export default function CheckoutPage() {
   const logueado = isLoggedIn()
   // Vitalora Rewards: hasta el total de los productos después del descuento (nunca el envío)
   const usaSesion = logueado && !compraComoInvitado
-  const puedeUsarPuntos = REWARDS_VISIBLE && usaSesion && !!rewards?.miembro && !!rewards?.activo && (rewards?.disponibles ?? 0) > 0
-  const maxPuntos = puedeUsarPuntos ? Math.max(0, Math.min(Math.floor(rewards!.disponibles), Math.floor(subtotal - montoDescuento))) : 0
+  const puedeUsarPuntos = REWARDS_VISIBLE && usaSesion && !!rewards?.miembro && !!rewards?.activo && (rewards.disponibles + rewards.reutilizables) > 0
+  const maxPuntos = puedeUsarPuntos ? Math.max(0, Math.min(Math.floor(rewards!.disponibles + rewards!.reutilizables), Math.floor(subtotal - montoDescuento))) : 0
   const puntosAplicados = Math.min(puntosUsar, maxPuntos)
   const totalFinal = subtotal - montoDescuento - puntosAplicados + costoEnvio + cargoZona
   // Todo cubierto con puntos (envío gratis y sin zona extendida): se confirma sin pagar
@@ -947,8 +956,11 @@ export default function CheckoutPage() {
             </div>
 
             {/* Vitalora Rewards: usar puntos (con sesión) o aviso para iniciar sesión */}
+            {REWARDS_VISIBLE && usaSesion && rewards?.miembro && (
+              <div style={{ marginTop: '16px' }}><AvisoApartados apartados={rewards.apartados} onCambio={cargarSaldoRewards} /></div>
+            )}
             {puedeUsarPuntos && (
-              <CajaPuntos disponibles={rewards!.disponibles} maximo={maxPuntos} aplicados={puntosAplicados} aviso={avisoPuntos}
+              <CajaPuntos disponibles={rewards!.disponibles} reutilizables={rewards!.reutilizables} maximo={maxPuntos} aplicados={puntosAplicados} aviso={avisoPuntos}
                 onAplicar={p => { setPuntosUsar(p); setAvisoPuntos('') }} />
             )}
             {REWARDS_VISIBLE && !usaSesion && (

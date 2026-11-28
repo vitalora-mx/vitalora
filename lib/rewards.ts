@@ -338,10 +338,15 @@ export async function historialDe(
   // ¿Qué pedidos son del propio miembro? (solo esos muestran su número)
   const idsPedidos = [...new Set(pagina.map(m => m.pedido_id).filter((id): id is number => !!id))]
   const propios = new Set<number>()
+  const sinPagar = new Set<number>() // pedidos propios con los puntos apartados, todavía sin pagar
   if (idsPedidos.length) {
-    const { data: pedidos, error: errPedidos } = await db.from('pedidos').select('id, user_id').in('id', idsPedidos)
+    const { data: pedidos, error: errPedidos } = await db.from('pedidos').select('id, user_id, estado').in('id', idsPedidos)
     if (errPedidos) throw errPedidos
-    for (const p of pedidos ?? []) if (p.user_id === userId) propios.add(p.id)
+    for (const p of pedidos ?? []) {
+      if (p.user_id !== userId) continue
+      propios.add(p.id)
+      if (['pendiente', 'esperando_comprobante', 'comprobante_rechazado', 'comprobante_en_revision'].includes(p.estado)) sinPagar.add(p.id)
+    }
   }
 
   const movimientos = pagina.map((m): MovimientoVisible => {
@@ -361,7 +366,9 @@ export async function historialDe(
         }
         break
       case 'canje':
-        concepto = numero ? `Usaste puntos en tu pedido ${numero}` : 'Usaste puntos en un pedido'
+        concepto = numero && sinPagar.has(m.pedido_id) ? `Puntos apartados en tu pedido ${numero}`
+          : numero ? `Usaste puntos en tu pedido ${numero}` : 'Usaste puntos en un pedido'
+        if (numero && sinPagar.has(m.pedido_id)) detalle = 'Pendiente de pago'
         break
       case 'devolucion_canje':
         concepto = numero ? `Te regresamos puntos del pedido ${numero}` : 'Te regresamos puntos'

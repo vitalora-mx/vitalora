@@ -13,6 +13,7 @@ import type { ArticuloPaquete } from '@/lib/paquete'
 import { validarCodigo, montoPrimeraCompra, puedeUsarPrimeraCompra, etiquetaDescuento } from '@/lib/descuentos'
 import { productoVisible } from '@/lib/tienda'
 import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
+import { apartadosDe, esReemplazable } from '@/lib/rewards-apartados'
 
 const MAX_LINEAS = 50
 const MAX_CANTIDAD = 99
@@ -258,10 +259,13 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
     if (!miembro || miembro.estado !== 'activo') {
       return error(400, 'Tu Monedero Rewards no está disponible por ahora.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
     }
-    const saldo = await saldoDe(miembro.id)
-    const max = maxPuntosCanjeables({ subtotal, descuento, saldo: saldo.disponibles })
+    // Los puntos apartados en un pedido propio de Mercado Pago sin pagar también cuentan: ese
+    // pedido se reutiliza o se cierra antes de apartar los nuevos (prepararPuntos)
+    const [saldo, apartados] = await Promise.all([saldoDe(miembro.id), apartadosDe(userId)])
+    const disponibles = saldo.disponibles + apartados.filter(esReemplazable).reduce((s, a) => s + a.puntos, 0)
+    const max = maxPuntosCanjeables({ subtotal, descuento, saldo: disponibles })
     if (puntosPedidos > max) {
-      return error(409, `Tu saldo de puntos cambió: ahora puedes usar hasta ${max.toLocaleString('es-MX')} puntos en este pedido.`, { puntosCambio: true, maxPuntos: max, disponibles: saldo.disponibles })
+      return error(409, `Tu saldo de puntos cambió: ahora puedes usar hasta ${max.toLocaleString('es-MX')} puntos en este pedido.`, { puntosCambio: true, maxPuntos: max, disponibles })
     }
     puntosUsados = puntosPedidos
     miembroCanjeId = miembro.id

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireCliente } from '@/lib/cliente-auth'
 import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, historialDe } from '@/lib/rewards'
 import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
-import { abandonarPendientesConPuntosDelUsuario } from '@/lib/abandonados'
+import { abandonarPendientesConPuntosDelUsuario, vencerTransferenciasConPuntosDelUsuario } from '@/lib/abandonados'
+import { apartadosDe, apartadoVisible } from '@/lib/rewards-apartados'
 
 // GET — Monedero Rewards del cliente de la sesión.
 // { miembro: null } si no está inscrito; si lo está: código, estado, saldo e historial.
@@ -21,15 +22,17 @@ export async function GET(req: NextRequest) {
     // Puntos apartados en pedidos propios que ya no se van a pagar: regresan antes de mostrar el saldo
     if (!antesDe) {
       await abandonarPendientesConPuntosDelUsuario(auth.cliente.id)
+      await vencerTransferenciasConPuntosDelUsuario(auth.cliente.id)
       await liberarPuntosDePedidosSinPago(auth.cliente.id)
     }
     const historial = await historialDe(miembro.id, auth.cliente.id, { antesDe })
     if (antesDe) return NextResponse.json(historial)
 
-    const saldo = await saldoDe(miembro.id)
+    const [saldo, apartados] = await Promise.all([saldoDe(miembro.id), apartadosDe(auth.cliente.id)])
     return NextResponse.json({
       miembro: { codigo: miembro.codigo, estado: miembro.estado },
       saldo,
+      apartados: apartados.map(apartadoVisible),
       ...historial,
     })
   } catch (e) {

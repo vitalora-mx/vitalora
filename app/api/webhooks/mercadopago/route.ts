@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { efectosPagoAprobado } from '@/lib/pedido-pagado'
-import { asegurarCanje, devolverPuntosDelPedido } from '@/lib/rewards-canje'
+import { asegurarCanje, liberarPuntosSinPago } from '@/lib/rewards-canje'
 import { createClient } from '@supabase/supabase-js'
 import { MercadoPagoConfig, Payment } from 'mercadopago'
 import { Resend } from 'resend'
@@ -69,9 +69,10 @@ export async function POST(req: NextRequest) {
       // (un 'rejected' tardío de un intento anterior no debe pisar un pedido pagado)
       if (status === 'rejected' || status === 'cancelled') {
         const cambio = await cambiarEstadoSi(pedido.id, ['pendiente'], 'cancelado', datosPago)
-        // Vitalora Rewards: se liberan los puntos apartados (si después paga, se vuelven a apartar)
+        // Vitalora Rewards: se liberan los puntos apartados (si después paga, se vuelven a apartar).
+        // La base revisa, con el pedido bloqueado, que un "aprobado" no se haya adelantado.
         if (cambio && Number(pedido.puntos_usados || 0) > 0) {
-          await devolverPuntosDelPedido(pedido.id, { motivo: 'Pago rechazado o cancelado: puntos liberados' })
+          await liberarPuntosSinPago(pedido.id, 'Pago rechazado o cancelado: puntos liberados')
         }
         return NextResponse.json({ ok: true })
       }

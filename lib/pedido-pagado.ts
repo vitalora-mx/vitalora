@@ -14,6 +14,35 @@ import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
+// Errores que se pueden reintentar: límite por segundo, falla de Resend o de conexión.
+// La cuota agotada y los datos inválidos no mejoran con un reintento.
+function esErrorTemporal(error: { name?: string; statusCode?: number | null }): boolean {
+  if (error.name === 'daily_quota_exceeded' || error.name === 'monthly_quota_exceeded') return false
+  const codigo = error.statusCode
+  return codigo == null || codigo === 429 || codigo >= 500 || error.name === 'concurrent_idempotent_requests'
+}
+
+// resend.emails.send NO lanza error cuando Resend rechaza un correo: lo devuelve en `error`.
+// Se registra con el número de pedido y, si es temporal, se reintenta una vez con la misma clave
+// de idempotencia (Resend no lo manda dos veces). Nunca lanza: un correo no tumba un pago.
+async function enviarCorreo(pedidoId: number, cual: 'cliente' | 'admin', correo: { from: string; to: string; subject: string; html: string }): Promise<boolean> {
+  const idempotencyKey = `pago-confirmado/${pedidoId}/${cual}`
+  for (let intento = 1; intento <= 2; intento++) {
+    let temporal = true
+    try {
+      const { error } = await resend.emails.send(correo, { idempotencyKey })
+      if (!error) return true
+      temporal = esErrorTemporal(error)
+      console.error(`Correo de pago (${cual}) del pedido ${pedidoId}, intento ${intento}: ${error.name} (${error.statusCode}) ${error.message}`)
+    } catch (e) {
+      console.error(`Correo de pago (${cual}) del pedido ${pedidoId}, intento ${intento}:`, e)
+    }
+    if (!temporal) return false
+    if (intento === 1) await new Promise(ok => setTimeout(ok, 1200))
+  }
+  return false
+}
+
 // pedido: fila completa de pedidos con pedido_items
 export async function efectosPagoAprobado(pedido: any, opciones: { conGanancia: boolean }): Promise<void> {
   const supabaseAdmin = createServiceClient()
@@ -125,23 +154,26 @@ export async function enviarCorreosPagoConfirmado(pedido: any) {
   </div>
 </div></body></html>`
 
+  const envios: Promise<boolean>[] = []
   try {
-    await resend.emails.send({
+    envios.push(enviarCorreo(pedido.id, 'cliente', {
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: pedido.email,
       subject: `Pago confirmado - Pedido ${formatearNumeroPedido(pedido.id)} - Vitalora`,
       html: emailCliente,
-    })
+    }))
 
     const productosTexto = items.map((item: any) => `${item.marca} - ${item.nombre}${item.variante_nombre ? ` (${item.variante_nombre})` : ''} x${item.cantidad} -> $${(item.precio * item.cantidad).toLocaleString()} MXN`).join('\n')
 
-    await resend.emails.send({
+    // Por separado: si falla el del cliente, el del admin sale de todos modos
+    envios.push(enviarCorreo(pedido.id, 'admin', {
       from: 'Vitalora Ventas <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: `Pago confirmado - Pedido ${formatearNumeroPedido(pedido.id)} - $${total.toLocaleString()} MXN`,
       html: `<html><body style="margin:0;padding:0;background:#F5F0E8;font-family:Arial,sans-serif;"><div style="max-width:600px;margin:0 auto;background:white;"><div style="background:#0E0E0E;padding:24px;text-align:center;"><img src="https://vitalora.com.mx/images/logo/logo-footer.png" alt="Vitalora" width="140" style="display:block;margin:0 auto;max-width:140px;height:auto;" /><div style="font-size:10px;letter-spacing:0.3em;color:#C9A961;margin-top:4px;">PAGO CONFIRMADO</div></div><div style="padding:32px;"><h2 style="font-size:20px;color:#0E0E0E;margin:0 0 24px;">Pedido ${formatearNumeroPedido(pedido.id)}</h2><div style="background:#F0F7F0;border:1px solid #A8C5A0;border-radius:4px;padding:16px;margin-bottom:24px;text-align:center;"><div style="font-size:28px;font-weight:700;color:#333;">$${total.toLocaleString()} MXN</div></div><h3 style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:#C9A961;margin:0 0 12px;">Cliente</h3><p style="font-size:14px;color:#333;line-height:1.7;margin:0 0 20px;">${pedido.nombre} ${pedido.apellido}<br>${pedido.email}<br>${pedido.telefono}</p><h3 style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:#C9A961;margin:0 0 12px;">Direccion</h3><p style="font-size:14px;color:#333;line-height:1.7;margin:0 0 20px;">${pedido.calle} ${pedido.numero}<br>${pedido.colonia || ''}<br>${pedido.ciudad || ''}, ${pedido.estado_dir || ''} CP ${pedido.cp}</p>${resumenInternoHTML(pedido)}<h3 style="font-size:12px;letter-spacing:0.15em;text-transform:uppercase;color:#C9A961;margin:0 0 12px;">Productos</h3><pre style="font-size:13px;color:#333;line-height:1.8;white-space:pre-wrap;margin:0;background:#FAFAF5;padding:16px;border-radius:4px;">${productosTexto}</pre></div></div></body></html>`,
-    })
+    }))
   } catch (emailError) {
     console.error('Error enviando correos de pago confirmado:', emailError)
   }
+  await Promise.all(envios)
 }

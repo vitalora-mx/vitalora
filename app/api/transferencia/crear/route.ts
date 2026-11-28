@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
-import { huellaPedido, revisarPedidoPrevio } from '@/lib/abandonados'
-import { apartarPuntos, devolverPuntosDelPedido } from '@/lib/rewards-canje'
+import { huellaPedido, revisarPedidoPrevio, prepararPuntos } from '@/lib/abandonados'
+import { apartarPuntos, liberarPuntosSinPago } from '@/lib/rewards-canje'
 import { createServiceClient } from '@/lib/supabase/service'
 import { correoInstruccionesTransferencia } from '@/lib/correoTransferencia'
 import { HORAS_PARA_PAGAR } from '@/lib/datos-transferencia'
@@ -37,6 +37,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Este pedido se paga completo con tus puntos: usa "Confirmar pedido con puntos".', usarConfirmarConPuntos: true }, { status: 400 })
     }
 
+    // Vitalora Rewards: cerrar el pedido anterior con puntos y regresarlos antes de apartar los nuevos
+    const puntos = await prepararPuntos(p, false)
+    if (!puntos.ok) return NextResponse.json({ error: puntos.error, puntosCambio: true }, { status: 409 })
+
     // Si dejó un pedido de Mercado Pago pendiente sin pago, se abandona (cambió a transferencia)
     await revisarPedidoPrevio(body?.pedidoPrevio, huellaPedido(p), 'transferencia')
 
@@ -62,7 +66,7 @@ export async function POST(req: NextRequest) {
       const apartado = await apartarPuntos(pedido.id, p.miembroCanjeId, p.puntosUsados)
       if (!apartado.ok) {
         await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' }).eq('id', pedido.id).eq('estado', 'esperando_comprobante')
-        await devolverPuntosDelPedido(pedido.id, { motivo: 'Pedido no creado: puntos liberados' })
+        await liberarPuntosSinPago(pedido.id, 'Pedido no creado: puntos liberados')
         return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
       }
     }

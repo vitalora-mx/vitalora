@@ -2,7 +2,9 @@ import { createHash, timingSafeEqual } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { PedidoCalculado } from '@/lib/checkout'
 import { caducarPreferenciaMP } from '@/lib/reembolsos'
-import { devolverPuntosDelPedido } from '@/lib/rewards-canje'
+import { liberarPuntosSinPago } from '@/lib/rewards-canje'
+import { apartadosDe, esReemplazable, vencido } from '@/lib/rewards-apartados'
+import { formatearNumeroPedido } from '@/lib/utils'
 
 // ============================================================
 // Pedidos abandonados (SOLO SERVIDOR)
@@ -57,7 +59,7 @@ export async function abandonarPedido(pedidoId: number): Promise<boolean> {
   if (!pedido) return false
   if (pedido.mp_preference_id) await caducarPreferenciaMP(pedido.mp_preference_id)
   // Vitalora Rewards: los puntos apartados regresan al Monedero
-  if (Number(pedido.puntos_usados || 0) > 0) await devolverPuntosDelPedido(pedido.id, { motivo: 'Pedido abandonado: puntos liberados' })
+  if (Number(pedido.puntos_usados || 0) > 0) await liberarPuntosSinPago(pedido.id, 'Pedido abandonado: puntos liberados')
   return true
 }
 
@@ -76,7 +78,7 @@ export async function revisarPedidoPrevio(
 
   const { data: pedido } = await createServiceClient()
     .from('pedidos')
-    .select('id, estado, metodo_pago, acceso_token, huella, mp_init_point, mp_payment_id')
+    .select('id, estado, metodo_pago, acceso_token, huella, mp_init_point, mp_payment_id, puntos_usados')
     .eq('id', id)
     .maybeSingle()
   if (!pedido || !pedido.acceso_token || !mismoToken(pedido.acceso_token, token)) return null
@@ -85,8 +87,135 @@ export async function revisarPedidoPrevio(
   if (destino === 'mercadopago' && pedido.huella === huella && pedido.mp_init_point) {
     return { reutilizar: { id: pedido.id, initPoint: pedido.mp_init_point, token } }
   }
-  await abandonarPedido(pedido.id)
+  // Con puntos apartados, antes de abandonarlo se pregunta a Mercado Pago si hay un pago
+  if (Number(pedido.puntos_usados || 0) > 0) await cerrarPedidoSinPago(pedido.id, 'abandonado')
+  else await abandonarPedido(pedido.id)
   return null
+}
+
+// ============================================================
+// Vitalora Rewards: cerrar un pedido sin pago y regresar sus puntos al instante
+// ============================================================
+
+// ¿Mercado Pago tiene algún pago del pedido (aprobado, ficha OXXO, en proceso)?
+export async function pagosDelPedido(pedidoId: number): Promise<'sinPago' | 'conPago' | 'sinRespuesta'> {
+  try {
+    const res = await fetch(`https://api.mercadopago.com/v1/payments/search?external_reference=${pedidoId}`, {
+      headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
+      cache: 'no-store',
+    })
+    if (!res.ok) return 'sinRespuesta'
+    const datos = await res.json()
+    const pagos = (datos.results || []) as { status: string }[]
+    return pagos.some(x => ['approved', 'pending', 'in_process', 'authorized', 'in_mediation'].includes(x.status)) ? 'conPago' : 'sinPago'
+  } catch (e) {
+    console.error('Error consultando pagos del pedido', pedidoId, e)
+    return 'sinRespuesta'
+  }
+}
+
+export type ResultadoCierre = { resultado: 'cerrado' | 'conPago' | 'sinRespuesta' | 'yaCambio'; puntos: number }
+
+export function mensajeNoCerrado(r: Exclude<ResultadoCierre['resultado'], 'cerrado'>, pedidoId: number): string {
+  const numero = formatearNumeroPedido(pedidoId)
+  if (r === 'conPago') return `Tu pedido ${numero} tiene un pago en proceso. Espera unos minutos a que se confirme.`
+  if (r === 'sinRespuesta') return `No pudimos revisar el pago de tu pedido ${numero}. Intenta de nuevo en un momento.`
+  return `Tu pedido ${numero} cambió mientras tanto. Revisa su estado en Mi cuenta.`
+}
+
+// modo 'abandonado': el cliente siguió con otro pedido. modo 'cliente': lo canceló con su botón
+// (si un pago se cuela después, el webhook lo reembolsa solo por cancelado_at). Sin correo.
+// Mercado Pago: preguntar → caducar el enlace → volver a preguntar → cerrar → liberar.
+// Si hay pago o MP no responde, no se cierra ni se libera nada.
+// Transferencia (solo con el botón): pasa a 'cancelado_sin_pago', que el admin todavía puede
+// aprobar si el dinero sí llegó; nunca con un comprobante en revisión.
+export async function cerrarPedidoSinPago(pedidoId: number, modo: 'abandonado' | 'cliente', userId?: string): Promise<ResultadoCierre> {
+  const db = createServiceClient()
+  const nada = (resultado: ResultadoCierre['resultado']): ResultadoCierre => ({ resultado, puntos: 0 })
+  let leer = db.from('pedidos').select('id, estado, metodo_pago, mp_payment_id, mp_preference_id').eq('id', pedidoId)
+  if (userId) leer = leer.eq('user_id', userId)
+  const { data: pedido, error: errLeer } = await leer.maybeSingle()
+  if (errLeer) return nada('sinRespuesta')
+  if (!pedido) return nada('yaCambio')
+
+  if (pedido.metodo_pago === 'transferencia') {
+    if (modo !== 'cliente') return nada('yaCambio')
+    const { data } = await db.from('pedidos').update({ estado: 'cancelado_sin_pago' })
+      .eq('id', pedidoId).in('estado', ['esperando_comprobante', 'comprobante_rechazado']).select('id')
+    if (!data?.length) return nada('yaCambio')
+    return { resultado: 'cerrado', puntos: await liberarPuntosSinPago(pedidoId, 'Cancelado por el cliente: puntos liberados') }
+  }
+
+  if (pedido.estado !== 'pendiente') return nada('yaCambio')
+  if (pedido.mp_payment_id) return nada('conPago')
+  if (pedido.mp_preference_id) {
+    const antes = await pagosDelPedido(pedidoId)
+    if (antes !== 'sinPago') return nada(antes)
+    let caducada = false
+    try { caducada = await caducarPreferenciaMP(pedido.mp_preference_id) } catch (e) { console.error('Error caducando preferencia', pedidoId, e) }
+    if (!caducada) return nada('sinRespuesta')
+  }
+  const despues = await pagosDelPedido(pedidoId)
+  if (despues !== 'sinPago') return nada(despues)
+
+  const ahora = new Date().toISOString()
+  const { data } = await db.from('pedidos')
+    .update(modo === 'cliente'
+      ? { estado: 'cancelado', cancelado_at: ahora, cancelado_por: 'cliente', motivo_cancelacion: 'Cancelado por el cliente antes de pagar' }
+      : { estado: 'abandonado', abandonado_at: ahora })
+    .eq('id', pedidoId).eq('estado', 'pendiente').is('mp_payment_id', null).select('id, mp_preference_id')
+  if (!data?.length) return nada('yaCambio')
+  // El enlace se guardó mientras se cerraba (otra pestaña): también se caduca
+  const preferencia = data[0].mp_preference_id
+  if (preferencia && preferencia !== pedido.mp_preference_id) {
+    try { await caducarPreferenciaMP(preferencia) } catch (e) { console.error('Error caducando preferencia', pedidoId, e) }
+  }
+  const motivo = modo === 'cliente' ? 'Cancelado por el cliente: puntos liberados' : 'Pedido abandonado: puntos liberados'
+  return { resultado: 'cerrado', puntos: await liberarPuntosSinPago(pedidoId, motivo) }
+}
+
+// Antes de crear un pedido CON puntos. Si el cliente ya tiene el mismo pedido pendiente (misma
+// huella, puntos todavía apartados y enlace vigente), se reutiliza. Si no, los pedidos de Mercado
+// Pago anteriores se cierran y sus puntos regresan ANTES de apartar los nuevos; si alguno no se
+// puede cerrar, el pedido nuevo no se crea.
+const MARGEN_REUSO_MS = 5 * 60 * 1000
+export async function prepararPuntos(p: PedidoCalculado, permitirReuso: boolean): Promise<
+  | { ok: true; reutilizar: { id: number; initPoint: string; token: string } | null }
+  | { ok: false; error: string }
+> {
+  if (p.puntosUsados <= 0 || !p.userId) return { ok: true, reutilizar: null }
+  const anteriores = (await apartadosDe(p.userId)).filter(esReemplazable)
+  if (permitirReuso) {
+    const huella = huellaPedido(p)
+    const igual = anteriores.find(a => a.huella === huella && a.puntos === p.puntosUsados && a.initPoint && a.token
+      && !!a.vence && Date.parse(a.vence) - Date.now() > MARGEN_REUSO_MS)
+    if (igual) {
+      const pagos = await pagosDelPedido(igual.id)
+      if (pagos !== 'sinPago') return { ok: false, error: mensajeNoCerrado(pagos, igual.id) }
+      return { ok: true, reutilizar: { id: igual.id, initPoint: igual.initPoint!, token: igual.token! } }
+    }
+  }
+  for (const a of anteriores) {
+    const r = await cerrarPedidoSinPago(a.id, 'abandonado', p.userId)
+    // 'yaCambio': otra pestaña lo cerró o se pagó; apartar los puntos vuelve a revisar el saldo
+    if (r.resultado === 'conPago' || r.resultado === 'sinRespuesta') return { ok: false, error: mensajeNoCerrado(r.resultado, a.id) }
+  }
+  return { ok: true, reutilizar: null }
+}
+
+// Transferencias propias con puntos cuyo plazo venció: se cierran sin esperar al cron diario
+export async function vencerTransferenciasConPuntosDelUsuario(userId: string): Promise<number[]> {
+  const vencidas = (await apartadosDe(userId)).filter(a => a.metodo === 'transferencia' && a.situacion === 'pagar' && vencido(a))
+  const ids: number[] = []
+  for (const a of vencidas) {
+    const { data } = await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' })
+      .eq('id', a.id).in('estado', ['esperando_comprobante', 'comprobante_rechazado'])
+      .lt('limite_transferencia_at', new Date().toISOString()).select('id')
+    if (!data?.length) continue
+    await liberarPuntosSinPago(a.id, 'Transferencia vencida: puntos liberados')
+    ids.push(a.id)
+  }
+  return ids
 }
 
 // Cron diario: pendientes de MP sin pago con más de 2 horas.

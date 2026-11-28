@@ -3,7 +3,7 @@ import { randomBytes } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
-import { huellaPedido, revisarPedidoPrevio, abandonarPedido } from '@/lib/abandonados'
+import { huellaPedido, revisarPedidoPrevio, abandonarPedido, prepararPuntos } from '@/lib/abandonados'
 import { apartarPuntos } from '@/lib/rewards-canje'
 import { efectosPagoAprobado } from '@/lib/pedido-pagado'
 
@@ -34,6 +34,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ totalCambio: true, desglose: desglose(p) }, { status: 409 })
     }
 
+    // Pedidos anteriores con puntos apartados: se cierran y sus puntos regresan antes de apartar
+    const puntos = await prepararPuntos(p, false)
+    if (!puntos.ok) return NextResponse.json({ error: puntos.error, puntosCambio: true }, { status: 409 })
     // Un pedido de MP que este navegador dejó pendiente se abandona (y libera sus puntos)
     await revisarPedidoPrevio(body?.pedidoPrevio, huellaPedido(p), 'transferencia')
 

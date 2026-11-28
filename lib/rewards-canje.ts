@@ -92,6 +92,21 @@ export async function devolverPuntosDelPedido(pedidoId: number, opciones: {
   }
 }
 
+// Libera TODOS los puntos de un pedido que no se pagó. Lo hace la base con el pedido bloqueado
+// (rewards_liberar_sin_pago) y solo si sigue sin pagar: si un pago aprobado se le adelantó, no
+// libera nada. Regresa los puntos liberados (0 si no había, si ya se pagó o si falló).
+export async function liberarPuntosSinPago(pedidoId: number, motivo: string): Promise<number> {
+  try {
+    const { data, error } = await createServiceClient().rpc('rewards_liberar_sin_pago', { p_pedido_id: pedidoId, p_motivo: motivo.slice(0, 500) })
+    if (error) throw error
+    if (Number(data) < 0) console.log(`Rewards: el pedido ${pedidoId} ya no está sin pago; sus puntos no se liberan`)
+    return Math.max(0, Number(data) || 0)
+  } catch (e) {
+    console.error(`Rewards: no se liberaron los puntos del pedido ${pedidoId}:`, e)
+    return 0
+  }
+}
+
 // Reembolso parcial: devuelve los puntos que tocan a TODAS las piezas devueltas hasta ahora
 // (piso de puntos_usados × precio devuelto / subtotal), menos lo que ya se devolvió.
 // Llamar DESPUÉS de marcar las piezas devueltas. El reembolso total usa devolverPuntosDelPedido.
@@ -137,7 +152,7 @@ export async function liberarPuntosDePedidosSinPago(soloUsuario?: string): Promi
   const { data } = await q
   const liberados: number[] = []
   for (const p of data || []) {
-    const n = await devolverPuntosDelPedido(p.id, { motivo: 'Pedido sin pago: puntos liberados' })
+    const n = await liberarPuntosSinPago(p.id, 'Pedido sin pago: puntos liberados')
     if (n > 0) liberados.push(p.id)
   }
   return liberados

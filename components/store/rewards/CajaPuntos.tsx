@@ -5,8 +5,10 @@ import { useEffect, useState } from 'react'
 // Caja del checkout "Usar puntos de mi Monedero Rewards".
 // Solo calcula en pantalla; el servidor vuelve a revisar saldo y tope al crear el pedido.
 // maximo = min(saldo, total de productos después del descuento). El envío nunca se paga con puntos.
-export default function CajaPuntos({ disponibles, maximo, aplicados, onAplicar, aviso }: {
+// reutilizables = puntos apartados en un pedido propio sin pagar (ya incluidos en maximo).
+export default function CajaPuntos({ disponibles, reutilizables = 0, maximo, aplicados, onAplicar, aviso }: {
   disponibles: number
+  reutilizables?: number
   maximo: number
   aplicados: number
   onAplicar: (puntos: number) => void
@@ -32,8 +34,9 @@ export default function CajaPuntos({ disponibles, maximo, aplicados, onAplicar, 
     <div style={{ marginTop: '16px', background: 'white', padding: '20px', borderRadius: '4px', border: '1px solid #EAD9B0' }}>
       <div style={{ fontSize: '11px', letterSpacing: '0.15em', textTransform: 'uppercase', color: '#8A6D2B', marginBottom: '4px', fontWeight: 600 }}>✦ Usar puntos de mi Monedero Rewards</div>
       <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px', lineHeight: 1.5 }}>
-        Tienes <strong style={{ color: 'var(--black)' }}>{fmt(disponibles)} puntos</strong>
-        {maximo < disponibles && <> · en este pedido puedes usar hasta {fmt(maximo)}</>}
+        Tienes <strong style={{ color: 'var(--black)' }}>{fmt(disponibles + reutilizables)} puntos</strong>
+        {reutilizables > 0 && <> para usar ({fmt(disponibles)} disponibles + {fmt(reutilizables)} apartados en tu pedido pendiente)</>}
+        {maximo < disponibles + reutilizables && <> · en este pedido puedes usar hasta {fmt(maximo)}</>}
       </div>
 
       {aplicados > 0 && !editando ? (

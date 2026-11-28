@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { fetchCliente } from '@/store/authStore'
 import TarjetaCodigo from '@/components/store/rewards/TarjetaCodigo'
+import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
 
 interface Movimiento {
   id: number; fecha: string; concepto: string; detalle: string | null
@@ -12,6 +13,7 @@ interface Movimiento {
 interface DatosMonedero {
   miembro: { codigo: string; estado: 'activo' | 'suspendido' | 'eliminado' } | null
   saldo?: { disponibles: number; pendientes: number }
+  apartados?: Apartado[]
   movimientos?: Movimiento[]
   hayMas?: boolean
 }
@@ -32,6 +34,13 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
     setDatos(data)
   }
   useEffect(() => { cargar() }, [])
+
+  // Al volver de Mercado Pago ("atrás" restaura la página desde la caché): saldo y avisos al día
+  useEffect(() => {
+    const alVolver = (e: PageTransitionEvent) => { if (e.persisted) cargar() }
+    window.addEventListener('pageshow', alVolver)
+    return () => window.removeEventListener('pageshow', alVolver)
+  }, [])
 
   async function verMas() {
     const lista = datos?.movimientos ?? []
@@ -80,6 +89,8 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
           Tu Monedero está en pausa. Escríbenos a <a href="mailto:hola@vitalora.com.mx" style={{ color: '#7A5A10', fontWeight: 600 }}>hola@vitalora.com.mx</a> y te ayudamos.
         </div>
       )}
+
+      <AvisoApartados apartados={datos.apartados ?? []} onCambio={cargar} />
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1.2fr) minmax(0,1fr)', gap: '16px' }}>
         <TarjetaCodigo codigo={miembro.codigo} />

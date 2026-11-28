@@ -4,11 +4,10 @@ import { MercadoPagoConfig, Preference } from 'mercadopago'
 import { createServiceClient } from '@/lib/supabase/service'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
-import { huellaPedido, revisarPedidoPrevio, abandonarPedido } from '@/lib/abandonados'
+import { huellaPedido, revisarPedidoPrevio, abandonarPedido, prepararPuntos } from '@/lib/abandonados'
 import { apartarPuntos } from '@/lib/rewards-canje'
-
-// Con puntos Rewards apartados, el enlace de pago vence a las 2 horas (luego se liberan)
-const HORAS_PAGO_CON_PUNTOS = 2
+import { caducarPreferenciaMP } from '@/lib/reembolsos'
+import { HORAS_PAGO_CON_PUNTOS } from '@/lib/rewards-apartados'
 
 // Fecha en el formato de los ejemplos de Mercado Pago, con la zona de la Ciudad de México
 // (UTC-6 todo el año desde 2022): 2026-11-28T14:30:00.000-06:00
@@ -48,8 +47,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. ¿Es el mismo pedido que dejó pendiente? Reutilizarlo. Si no, abandonar el anterior.
-    //    Con puntos nunca se reutiliza: el anterior se abandona (libera sus puntos) y se aparta de nuevo.
+    //    Con puntos se busca por la cuenta (no por el navegador): mismo pedido → se reutiliza con sus
+    //    puntos apartados; distinto → se cierra y sus puntos regresan antes de apartar los nuevos.
     const huella = huellaPedido(p)
+    const puntos = await prepararPuntos(p, true)
+    if (!puntos.ok) return NextResponse.json({ error: puntos.error, puntosCambio: true }, { status: 409 })
+    if (puntos.reutilizar) {
+      return NextResponse.json({ init_point: puntos.reutilizar.initPoint, pedidoId: puntos.reutilizar.id, token: puntos.reutilizar.token, reutilizado: true })
+    }
     const previo = await revisarPedidoPrevio(body?.pedidoPrevio, huella, p.puntosUsados > 0 ? 'transferencia' : 'mercadopago')
     if (previo) {
       return NextResponse.json({ init_point: previo.reutilizar.initPoint, pedidoId: previo.reutilizar.id, token: previo.reutilizar.token, reutilizado: true })
@@ -142,10 +147,17 @@ export async function POST(req: NextRequest) {
     })
 
     // 7. Guardar preference_id y el enlace de pago (para reutilizarlo)
-    await createServiceClient()
+    const { data: guardada } = await createServiceClient()
       .from('pedidos')
       .update({ mp_preference_id: result.id, mp_init_point: result.init_point })
       .eq('id', pedido.id)
+      .select('estado')
+
+    // Con puntos: si otra pestaña cerró este pedido mientras se creaba su enlace, no se manda a pagar
+    if (p.puntosUsados > 0 && guardada?.[0]?.estado !== 'pendiente') {
+      if (result.id) await caducarPreferenciaMP(result.id)
+      return NextResponse.json({ error: 'Este pedido se reemplazó desde otra ventana. Revisa tus puntos e intenta de nuevo.', puntosCambio: true }, { status: 409 })
+    }
 
     return NextResponse.json({ init_point: result.init_point, pedidoId: pedido.id, token: accesoToken })
   } catch (error) {
