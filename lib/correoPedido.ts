@@ -5,10 +5,12 @@ const mxn = (n: number) => `$${Number(n || 0).toLocaleString()} MXN`
 
 // Renglón de descuento para el correo al cliente ('' si no hubo descuento).
 // tdIzq / tdDer: estilos de las celdas para que combine con cada plantilla.
+// También agrega el renglón de puntos Rewards si se usaron (van justo después del descuento).
 export function filaDescuentoHTML(pedido: any, tdIzq: string, tdDer: string): string {
   const descuento = Number(pedido.descuento || 0)
-  if (descuento <= 0) return ''
-  return `<tr><td style="${tdIzq}color:#6B8F6B;">${etiquetaDescuento(pedido)}</td><td style="${tdDer}color:#6B8F6B;">-${mxn(descuento)}</td></tr>`
+  const puntos = Number(pedido.puntos_usados || 0)
+  return (descuento > 0 ? `<tr><td style="${tdIzq}color:#6B8F6B;">${etiquetaDescuento(pedido)}</td><td style="${tdDer}color:#6B8F6B;">-${mxn(descuento)}</td></tr>` : '')
+    + (puntos > 0 ? `<tr><td style="${tdIzq}color:#8A6D2B;">Puntos Rewards</td><td style="${tdDer}color:#8A6D2B;">-${mxn(puntos)}</td></tr>` : '')
 }
 
 // costo_envio incluye el cargo de zona extendida; en los correos van en renglones separados.
@@ -37,10 +39,11 @@ export function resumenInternoHTML(pedido: any): string {
     + `<table style="width:100%;border-collapse:collapse;margin:0 0 20px;background:#FAFAF5;padding:8px 16px;">`
     + fila('Subtotal', mxn(pedido.subtotal))
     + (descuento > 0 ? fila(etiquetaDescuento(pedido), `-${mxn(descuento)}`, 'color:#3A5A3A;') : '')
+    + (Number(pedido.puntos_usados || 0) > 0 ? fila('Puntos Rewards (no facturable)', `-${mxn(pedido.puntos_usados)}`, 'color:#8A6D2B;') : '')
     + fila('Envío', envio === 0 ? 'Gratis' : mxn(envio))
     + (cargo > 0 ? fila('Cargo por zona extendida', mxn(cargo), 'color:#8B6914;') : '')
     + (pedido.zona_verificada === false ? fila('Zona', 'Sin verificar (revisar al generar la guía)', 'color:#A33;') : '')
-    + fila('Total', mxn(pedido.total), 'font-weight:700;border-top:1px solid #E8E0D5;')
+    + fila(Number(pedido.puntos_usados || 0) > 0 ? 'Total pagado (facturable)' : 'Total', mxn(pedido.total), 'font-weight:700;border-top:1px solid #E8E0D5;')
     + `</table>`
 }
 

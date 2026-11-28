@@ -4,7 +4,17 @@ import { MercadoPagoConfig, Preference } from 'mercadopago'
 import { createServiceClient } from '@/lib/supabase/service'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
-import { huellaPedido, revisarPedidoPrevio } from '@/lib/abandonados'
+import { huellaPedido, revisarPedidoPrevio, abandonarPedido } from '@/lib/abandonados'
+import { apartarPuntos } from '@/lib/rewards-canje'
+
+// Con puntos Rewards apartados, el enlace de pago vence a las 2 horas (luego se liberan)
+const HORAS_PAGO_CON_PUNTOS = 2
+
+// Fecha en el formato de los ejemplos de Mercado Pago, con la zona de la Ciudad de México
+// (UTC-6 todo el año desde 2022): 2026-11-28T14:30:00.000-06:00
+function fechaMP(d: Date): string {
+  return new Date(d.getTime() - 6 * 60 * 60 * 1000).toISOString().replace('Z', '-06:00')
+}
 
 const client = new MercadoPagoConfig({ accessToken: process.env.MP_ACCESS_TOKEN! })
 
@@ -32,9 +42,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ totalCambio: true, desglose: desglose(p) }, { status: 409 })
     }
 
+    // Pedido de $0 (todo con puntos): no pasa por Mercado Pago
+    if (p.total <= 0) {
+      return NextResponse.json({ error: 'Este pedido se paga completo con tus puntos: usa "Confirmar pedido con puntos".', usarConfirmarConPuntos: true }, { status: 400 })
+    }
+
     // 3. ¿Es el mismo pedido que dejó pendiente? Reutilizarlo. Si no, abandonar el anterior.
+    //    Con puntos nunca se reutiliza: el anterior se abandona (libera sus puntos) y se aparta de nuevo.
     const huella = huellaPedido(p)
-    const previo = await revisarPedidoPrevio(body?.pedidoPrevio, huella, 'mercadopago')
+    const previo = await revisarPedidoPrevio(body?.pedidoPrevio, huella, p.puntosUsados > 0 ? 'transferencia' : 'mercadopago')
     if (previo) {
       return NextResponse.json({ init_point: previo.reutilizar.initPoint, pedidoId: previo.reutilizar.id, token: previo.reutilizar.token, reutilizado: true })
     }
@@ -43,6 +59,15 @@ export async function POST(req: NextRequest) {
     const accesoToken = randomBytes(24).toString('base64url')
     const pedido = await guardarPedido(p, { estado: 'pendiente', metodo_pago: 'mercadopago', acceso_token: accesoToken, huella })
     if (!pedido) return NextResponse.json({ error: 'Error guardando pedido' }, { status: 500 })
+
+    // 4b. Vitalora Rewards: apartar los puntos (si el saldo cambió, el pedido no sigue)
+    if (p.puntosUsados > 0 && p.miembroCanjeId) {
+      const apartado = await apartarPuntos(pedido.id, p.miembroCanjeId, p.puntosUsados)
+      if (!apartado.ok) {
+        await abandonarPedido(pedido.id)
+        return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
+      }
+    }
 
     // 5. Items para MP (descuento como item negativo)
     const mpItems = p.lineas.map(l => ({
@@ -61,12 +86,23 @@ export async function POST(req: NextRequest) {
         currency_id: 'MXN',
       })
     }
+    // Vitalora Rewards: los puntos como renglón negativo. Si cubren TODOS los productos,
+    // Mercado Pago recibe un solo renglón con lo que falta (envío y, si aplica, zona extendida)
+    // y el envío aparte en 0: así lo cobrado sigue siendo exactamente pedidos.total.
+    const productosEnCero = p.puntosUsados > 0 && Math.round((p.subtotal - p.descuento - p.puntosUsados) * 100) <= 0
+    if (p.puntosUsados > 0 && !productosEnCero) {
+      mpItems.push({ id: 'puntos-rewards', title: 'Puntos Rewards', quantity: 1, unit_price: -p.puntosUsados, currency_id: 'MXN' })
+    }
+    const itemsMP = productosEnCero
+      ? [{ id: 'envio', title: p.cargoZonaExtendida > 0 ? 'Envío y zona extendida' : 'Envío', quantity: 1, unit_price: p.total, currency_id: 'MXN' }]
+      : mpItems
+    const venceEn = p.puntosUsados > 0 ? new Date(Date.now() + HORAS_PAGO_CON_PUNTOS * 60 * 60 * 1000) : null
 
     // 6. Crear preferencia en MP
     const preference = new Preference(client)
     const result = await preference.create({
       body: {
-        items: mpItems,
+        items: itemsMP,
         payer: {
           name: p.comprador.nombre,
           surname: p.comprador.apellido,
@@ -75,7 +111,7 @@ export async function POST(req: NextRequest) {
         },
         shipments: {
           mode: 'not_specified',
-          cost: p.costoEnvio,
+          cost: productosEnCero ? 0 : p.costoEnvio,
           receiver_address: {
             zip_code: p.direccion.cp,
             street_name: p.direccion.calle.normalize('NFD').replace(/[̀-ͯ]/g, ''),
@@ -94,6 +130,7 @@ export async function POST(req: NextRequest) {
         statement_descriptor: 'VITALORA',
         notification_url: 'https://vitalora.com.mx/api/webhooks/mercadopago',
         external_reference: String(pedido.id),
+        ...(venceEn ? { expires: true, expiration_date_from: fechaMP(new Date()), expiration_date_to: fechaMP(venceEn) } : {}),
         payment_methods: {
           // Excluir transferencia bancaria SPEI: las transferencias van por el sistema manual de Vitalora.
           // Se mantienen tarjetas, efectivo (OXXO) y dinero en cuenta de Mercado Pago.

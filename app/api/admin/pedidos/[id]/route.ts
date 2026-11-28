@@ -24,7 +24,7 @@ export async function GET(
         nombre, apellido, email, telefono,
         calle, numero, interior, colonia, ciudad, estado_dir, cp, referencia,
         subtotal, descuento, costo_envio, cargo_zona_extendida, zona_extendida, zona_verificada, envio_cotizacion,
-        total, monto_reembolsado, forma_pago,
+        total, monto_reembolsado, forma_pago, puntos_usados, rewards_canje_id,
         cancelado_at, cancelado_por, motivo_cancelacion,
         stock_descontado_at, stock_devuelto_at, abandonado_at,
         numero_guia, paqueteria, metodo_pago,

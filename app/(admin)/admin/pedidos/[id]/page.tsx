@@ -61,6 +61,7 @@ interface Pedido extends Omit<PedidoEnvio, 'id' | 'estado' | 'numero_guia' | 'pa
   referencia: string
   subtotal: number
   descuento: number | null
+  puntos_usados?: number | null
   costo_envio: number
   cargo_zona_extendida?: number | null
   zona_extendida?: boolean | null
@@ -270,8 +271,9 @@ export default function PedidoDetallePage() {
   function calcularParcial(p: Pedido): number {
     const subtotalSel = (p.pedido_items || []).reduce((s, it) => s + it.precio * (seleccion[it.id] || 0), 0)
     const subtotal = Number(p.subtotal || 0)
-    const descuento = Number(p.descuento || 0)
-    const parteDescuento = subtotal > 0 && descuento > 0 ? descuento * (subtotalSel / subtotal) : 0
+    // Descuento + puntos Rewards: su parte no se devuelve en dinero
+    const descuento = Number(p.descuento || 0) + Number(p.puntos_usados || 0)
+    const parteDescuento = subtotal > 0 && descuento > 0 ? Math.min(subtotalSel, descuento * (subtotalSel / subtotal)) : 0
     const conEnvio = incluirEnvio && envioDisponible(p) ? Number(p.costo_envio || 0) : 0
     const saldo = Math.max(0, p.total - (p.monto_reembolsado ?? 0))
     return Math.max(0, Math.round(Math.min(saldo, subtotalSel - parteDescuento + conEnvio) * 100) / 100)
@@ -284,14 +286,20 @@ export default function PedidoDetallePage() {
     const esTotal = tipoReembolso === 'total'
     const calculado = calcularParcial(pedido)
     const monto = esTotal ? saldo : (montoManual.trim() !== '' ? Number(montoManual) : calculado)
-    if (!esTotal) {
+    // Vitalora Rewards: piezas pagadas solo con puntos → no hay dinero, solo regresan puntos
+    const hayPiezas = Object.values(seleccion).some(c => c > 0)
+    const soloPuntos = Number(pedido.puntos_usados || 0) > 0 && (esTotal ? saldo <= 0 : (monto <= 0 && hayPiezas && montoManual.trim() === ''))
+    if (!esTotal && !soloPuntos) {
       if (!Number.isFinite(monto) || monto <= 0) { mostrarMsg('Elige productos o el envío, o escribe un monto.'); return }
       if (monto > saldo) { mostrarMsg(`El monto no puede ser mayor a ${fmtMx(saldo)}.`); return }
     }
     const como = esTransferencia
       ? 'Esto NO mueve dinero: haz la transferencia de devolución desde tu banco.'
       : 'Se devolverá en Mercado Pago y no se puede deshacer.'
-    if (!window.confirm(`Vas a reembolsar ${fmtMx(monto)}${esTotal ? ' (todo lo que falta)' : ''} al cliente. ${como} El inventario NO se ajusta automáticamente. ¿Continuar?`)) return
+    const aviso = soloPuntos
+      ? 'Las piezas se marcarán como devueltas y sus puntos Rewards regresarán al cliente. No hay dinero que devolver. El inventario NO se ajusta automáticamente. ¿Continuar?'
+      : `Vas a reembolsar ${fmtMx(monto)}${esTotal ? ' (todo lo que falta)' : ''} al cliente. ${como}${Number(pedido.puntos_usados || 0) > 0 ? ' Los puntos Rewards que correspondan regresan solos.' : ''} El inventario NO se ajusta automáticamente. ¿Continuar?`
+    if (!window.confirm(aviso)) return
 
     setReembolsando(true)
     try {
@@ -565,7 +573,9 @@ export default function PedidoDetallePage() {
                   { label: 'Subtotal productos', valor: fmt(subtotalProductos), sub: null, color: '#0E0E0E', bold: false },
                   { label: 'Envío cobrado al cliente', valor: envioSinCargo === 0 ? 'Gratis' : fmt(envioSinCargo), sub: null, color: '#0E0E0E', bold: false },
                   ...(cargoZona > 0 ? [{ label: 'Cargo por zona extendida', valor: fmt(cargoZona), sub: 'Incluido en el envío que se cobró', color: '#8B6914', bold: false }] : []),
-                  { label: 'Total pagado por el cliente', valor: fmt(pedido.total), sub: formaPagoLabel(pedido.forma_pago), color: '#0E0E0E', bold: true },
+                  ...(Number(pedido.descuento || 0) > 0 ? [{ label: 'Descuento', valor: `−${fmt(Number(pedido.descuento))}`, sub: null, color: '#3A5A3A', bold: false }] : []),
+                  ...(Number(pedido.puntos_usados || 0) > 0 ? [{ label: 'Puntos Rewards (no facturable)', valor: `−${fmt(Number(pedido.puntos_usados))}`, sub: `${pedido.puntos_usados} puntos del Monedero del cliente`, color: '#8A6D2B', bold: false }] : []),
+                  { label: Number(pedido.puntos_usados || 0) > 0 ? 'Total pagado por el cliente (facturable)' : 'Total pagado por el cliente', valor: fmt(pedido.total), sub: formaPagoLabel(pedido.forma_pago), color: '#0E0E0E', bold: true },
                   null, // separador
                   { label: 'IVA estimado incluido (16%)', valor: fmt(ivaEstimado), sub: 'Incluido en el precio de venta', color: '#6B6B6B', bold: false },
                   ...(!pagoConMP ? [] : [{ label: 'Comisión Mercado Pago (~4.18%)', valor: `−${fmt(comisionMP)}`, sub: hayReembolso ? 'Sobre el monto neto (ya descontado el reembolso)' : 'Sobre el total del pedido', color: '#F59E0B', bold: false }]),
@@ -688,7 +698,7 @@ export default function PedidoDetallePage() {
             </div>
 
             {/* ── Reembolso (dueño y gerente) ── */}
-            {puedeGestionarDinero && ESTADOS_REEMBOLSABLES.includes(pedido.estado) && saldoPorDevolver > 0 && (
+            {puedeGestionarDinero && ESTADOS_REEMBOLSABLES.includes(pedido.estado) && (saldoPorDevolver > 0 || Number(pedido.puntos_usados || 0) > 0) && (
               <div style={{ background: '#fff', border: '1px solid #E8E4DA', borderRadius: '8px', overflow: 'hidden' }}>
                 <div style={{ padding: '14px 18px', borderBottom: '1px solid #E8E4DA', background: '#FAFAF7' }}>
                   <p style={{ fontSize: '10px', letterSpacing: '0.15em', textTransform: 'uppercase', color: '#6B6B6B', fontWeight: 600 }}>Reembolso</p>

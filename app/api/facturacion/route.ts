@@ -28,7 +28,7 @@ async function verificarPedido(pedidoId: unknown, email: unknown) {
 
   const { data: pedido } = await createServiceClient()
     .from('pedidos')
-    .select('id, email, estado, total, forma_pago, created_at, requiere_factura, factura_estado, factura_pdf_path, factura_xml_path')
+    .select('id, email, estado, total, puntos_usados, forma_pago, created_at, requiere_factura, factura_estado, factura_pdf_path, factura_xml_path')
     .eq('id', id)
     .maybeSingle()
 
@@ -44,6 +44,11 @@ async function verificarPedido(pedidoId: unknown, email: unknown) {
   // Solo se factura un pedido con pago confirmado
   if (!ESTADOS_FACTURABLES.includes(pedido.estado)) {
     return { error: 'Este pedido aún no tiene un pago confirmado.', status: 400 } as const
+  }
+
+  // Vitalora Rewards: lo pagado con puntos no se factura; un pedido de $0 no tiene nada que facturar
+  if (Number(pedido.total || 0) <= 0) {
+    return { error: 'Este pedido se pagó con puntos Rewards: no tiene monto facturable.', status: 400 } as const
   }
 
   return { pedido } as const
@@ -76,7 +81,8 @@ export async function POST(req: NextRequest) {
         ok: true,
         pedido: {
           id: pedido.id,
-          total: pedido.total,
+          total: pedido.total, // monto facturable (lo pagado con dinero)
+          puntos_usados: Number(pedido.puntos_usados || 0),
           forma_pago: pedido.forma_pago || 'No especificada',
           fuera_de_mes: !mismoMes,
         },
@@ -157,7 +163,7 @@ export async function POST(req: NextRequest) {
           <strong>No. de Pedido:</strong> ${numero}<br>
           <strong>Correo del pedido:</strong> ${escapar(pedido.email)}<br>
           <strong>Correo para la factura:</strong> ${escapar(emailFactura)}<br>
-          <strong>Total:</strong> $${Number(pedido.total).toLocaleString()} MXN<br>
+          <strong>${Number(pedido.puntos_usados || 0) > 0 ? 'Monto facturable' : 'Total'}:</strong> $${Number(pedido.total).toLocaleString()} MXN${Number(pedido.puntos_usados || 0) > 0 ? ` (no incluye ${Number(pedido.puntos_usados)} puntos Rewards, que no se facturan)` : ''}<br>
           <strong>Forma de pago:</strong> ${escapar(pedido.forma_pago || 'No especificada')}
         </p>
       </div>

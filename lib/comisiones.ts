@@ -47,6 +47,7 @@ export function calcularComisionVenta(tipo: string, valor: number, base: number,
 // Devuelve los datos si la creó; null si no aplica o ya existía.
 export async function registrarComisionVenta(pedido: {
   id: number; codigo_descuento?: string | null; subtotal?: number | null; descuento?: number | null; user_id?: string | null
+  puntos_usados?: number | null
 }): Promise<ComisionCalculada | null> {
   if (!pedido.codigo_descuento) return null
   const db = createServiceClient()
@@ -82,9 +83,17 @@ export async function registrarComisionVenta(pedido: {
   const { data: items } = await db.from('pedido_items').select('cantidad').eq('pedido_id', pedido.id)
   const unidades = (items || []).reduce((s, it) => s + (it.cantidad || 0), 0)
 
-  // Porcentaje sobre lo cobrado de productos (subtotal - descuento), SIN envío
-  const subtotalVenta = baseComision(pedido.subtotal, pedido.descuento)
-  const montoComision = calcularComisionVenta(tipoComision, comisionValor, subtotalVenta, unidades)
+  // Porcentaje sobre lo cobrado de productos (subtotal - descuento), SIN envío.
+  // Vitalora Rewards: los puntos usados no son dinero → se restan de la base; con 100% de
+  // puntos la comisión es $0. En monto fijo por pieza se reduce en la misma proporción.
+  const puntosUsados = Math.max(0, Number(pedido.puntos_usados || 0))
+  const baseSinPuntos = baseComision(pedido.subtotal, pedido.descuento)
+  const subtotalVenta = Math.max(0, r2(baseSinPuntos - puntosUsados))
+  let montoComision = calcularComisionVenta(tipoComision, comisionValor, subtotalVenta, unidades)
+  if (tipoComision === 'monto_fijo' && puntosUsados > 0) {
+    montoComision = baseSinPuntos > 0 ? r2(montoComision * (subtotalVenta / baseSinPuntos)) : 0
+  }
+  if (montoComision <= 0) return null
 
   const { error } = await db.from('influencer_comisiones').insert({
     influencer_id: codigo.influencer_id,

@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { limpiarPendientesViejos } from '@/lib/abandonados'
 import { sincronizarPendientes } from '@/lib/rastreo'
 import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
+import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
 
 // Hasta 40 consultas de rastreo, una tras otra (límite de Skydropx: 2 por segundo)
 export const maxDuration = 300
@@ -45,6 +46,16 @@ export async function GET(request: Request) {
       rastreo = { error: 'rastreo falló' }
     }
 
+    // 4a) Vitalora Rewards: liberar puntos de pedidos que ya no se van a pagar
+    //     (transferencias vencidas arriba, abandonados, pagos rechazados). Respaldo.
+    let puntosLiberados: number[] | { error: string }
+    try {
+      puntosLiberados = await liberarPuntosDePedidosSinPago()
+    } catch (e) {
+      console.error('Cron: liberación de puntos Rewards falló', e)
+      puntosLiberados = { error: 'liberación de puntos falló' }
+    }
+
     // 4) Vitalora Rewards: acreditar ganancias vencidas (después del rastreo, que puede
     //    marcar entregas nuevas). Un fallo aquí no detiene lo anterior.
     let rewards: Awaited<ReturnType<typeof acreditarGananciasVencidas>> | { error: string }
@@ -58,6 +69,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       rastreo,
       rewards,
+      puntosLiberados,
       ok: true,
       cancelados: cancelados?.length ?? 0,
       idsCancelados: (cancelados || []).map(p => p.id),

@@ -12,6 +12,7 @@ import { articuloDeProducto, type CopiaCotizacion } from '@/lib/cotizar-envio'
 import type { ArticuloPaquete } from '@/lib/paquete'
 import { validarCodigo, montoPrimeraCompra, puedeUsarPrimeraCompra, etiquetaDescuento } from '@/lib/descuentos'
 import { productoVisible } from '@/lib/tienda'
+import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
 
 const MAX_LINEAS = 50
 const MAX_CANTIDAD = 99
@@ -40,6 +41,8 @@ export interface PedidoCalculado {
   descuentoTitulo: string | null
   codigo: string | null
   rewardsMiembroId: number | null  // dueño del código si es un código Vitalora Rewards
+  puntosUsados: number             // puntos del Monedero Rewards del comprador (1 punto = $1 en productos)
+  miembroCanjeId: number | null    // miembro del comprador, para apartar los puntos al crear el pedido
   costoEnvio: number            // incluye el cargo de zona extendida
   cargoZonaExtendida: number
   zonaVerificada: boolean       // false = Skydropx no respondió ("Zona sin verificar")
@@ -58,6 +61,7 @@ export interface Desglose {
   descuento: number
   descuentoTipo: string | null
   codigo: string | null
+  puntosUsados: number
   costoEnvio: number
   cargoZonaExtendida: number
   total: number
@@ -104,6 +108,7 @@ export function desglose(p: PedidoCalculado): Desglose {
     descuento: p.descuento,
     descuentoTipo: p.descuentoTipo,
     codigo: p.codigo,
+    puntosUsados: p.puntosUsados,
     // En el desglose el envío va sin el cargo, que tiene su propio renglón
     costoEnvio: redondear(p.costoEnvio - p.cargoZonaExtendida),
     cargoZonaExtendida: p.cargoZonaExtendida,
@@ -240,6 +245,28 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
   }
   descuento = redondear(Math.min(descuento, subtotal))
 
+  // ── 4b. Puntos del Monedero Rewards (solo con sesión). Se combinan con cualquier
+  //        descuento, hasta el total de los productos; el envío nunca se paga con puntos.
+  let puntosUsados = 0
+  let miembroCanjeId: number | null = null
+  const puntosPedidos = body?.puntosUsar == null ? 0 : Number(body.puntosUsar)
+  if (puntosPedidos !== 0) {
+    if (!Number.isInteger(puntosPedidos) || puntosPedidos < 0) return error(400, 'La cantidad de puntos no es válida.')
+    if (!REWARDS_VISIBLE) return error(400, 'Los puntos Rewards no están disponibles por ahora.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
+    if (!userId) return error(400, 'Inicia sesión para usar tus puntos Rewards.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
+    const miembro = await miembroPorUsuario(userId)
+    if (!miembro || miembro.estado !== 'activo') {
+      return error(400, 'Tu Monedero Rewards no está disponible por ahora.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
+    }
+    const saldo = await saldoDe(miembro.id)
+    const max = maxPuntosCanjeables({ subtotal, descuento, saldo: saldo.disponibles })
+    if (puntosPedidos > max) {
+      return error(409, `Tu saldo de puntos cambió: ahora puedes usar hasta ${max.toLocaleString('es-MX')} puntos en este pedido.`, { puntosCambio: true, maxPuntos: max, disponibles: saldo.disponibles })
+    }
+    puntosUsados = puntosPedidos
+    miembroCanjeId = miembro.id
+  }
+
   // ── 5. Envío (lib/envio.ts) ──
   const envio = await calcularEnvio({
     subtotal,
@@ -256,13 +283,14 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
   const costoEnvio = redondear(envio.costo)
   const cargoZonaExtendida = redondear(envio.cargoZona)
 
-  const total = redondear(subtotal - descuento + costoEnvio)
-  if (total <= 0) return error(400, 'El total del pedido no es válido.')
+  const total = redondear(subtotal - descuento - puntosUsados + costoEnvio)
+  // $0 solo si los puntos cubren todo (pedido "Confirmar con puntos"); nunca negativo
+  if (total < 0 || (total === 0 && puntosUsados === 0)) return error(400, 'El total del pedido no es válido.')
 
   return {
     ok: true,
     pedido: {
-      lineas, subtotal, descuento, descuentoTipo, descuentoTitulo, codigo, rewardsMiembroId,
+      lineas, subtotal, descuento, descuentoTipo, descuentoTitulo, codigo, rewardsMiembroId, puntosUsados, miembroCanjeId,
       costoEnvio, cargoZonaExtendida,
       zonaVerificada: envio.zona.verificada,
       envioCotizacion: envio.zona.copia,
@@ -311,6 +339,7 @@ export async function guardarPedido(p: PedidoCalculado, extra: Record<string, un
       user_id: p.userId,
       codigo_descuento: p.codigo,
       rewards_miembro_id: p.rewardsMiembroId,
+      puntos_usados: p.puntosUsados,
     })
     .select('id')
     .single()

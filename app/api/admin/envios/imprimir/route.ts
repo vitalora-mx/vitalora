@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const db = createServiceClient()
   const { data: p } = await db
     .from('pedidos')
-    .select('id, created_at, nombre, apellido, subtotal, descuento, descuento_tipo, codigo_descuento, costo_envio, cargo_zona_extendida, total, paqueteria, skydropx_shipment_id, guia_label_path, guia_entorno, pedido_items ( nombre, variante_nombre, cantidad, precio )')
+    .select('id, created_at, nombre, apellido, subtotal, descuento, descuento_tipo, codigo_descuento, puntos_usados, costo_envio, cargo_zona_extendida, total, paqueteria, skydropx_shipment_id, guia_label_path, guia_entorno, pedido_items ( nombre, variante_nombre, cantidad, precio )')
     .eq('id', pedidoId)
     .maybeSingle()
   if (!p) return NextResponse.json({ error: 'Pedido no encontrado.' }, { status: 404 })

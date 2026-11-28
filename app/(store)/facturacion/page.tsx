@@ -34,7 +34,7 @@ export default function FacturacionPage() {
   const [error, setError] = useState('')
 
   // Datos del pedido encontrado
-  const [pedidoInfo, setPedidoInfo] = useState<{ id: number; total: number; forma_pago: string; fuera_de_mes: boolean } | null>(null)
+  const [pedidoInfo, setPedidoInfo] = useState<{ id: number; total: number; puntos_usados?: number; forma_pago: string; fuera_de_mes: boolean } | null>(null)
 
   // Paso 2 (datos fiscales)
   const [fiscal, setFiscal] = useState({ rfc: '', razonSocial: '', cpFiscal: '', regimenFiscal: '', usoCfdi: '', emailFactura: '' })
@@ -170,7 +170,7 @@ export default function FacturacionPage() {
               <>
                 <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '20px', color: 'var(--black)', marginBottom: '8px' }}>Paso 2: Tus datos fiscales</h3>
                 <div style={{ marginBottom: '24px', padding: '14px 16px', background: '#F9F9F5', borderRadius: '8px', border: '1px solid #E5E5D5', fontSize: '13px', color: '#555', lineHeight: 1.7 }}>
-                  <strong>Pedido {formatearNumeroPedido(pedidoInfo.id)}</strong> · Total ${Number(pedidoInfo.total).toLocaleString()} MXN<br />
+                  <strong>Pedido {formatearNumeroPedido(pedidoInfo.id)}</strong> · {Number(pedidoInfo.puntos_usados || 0) > 0 ? 'Monto facturable' : 'Total'} ${Number(pedidoInfo.total).toLocaleString()} MXN{Number(pedidoInfo.puntos_usados || 0) > 0 ? ` (lo pagado con puntos Rewards no se factura)` : ''}<br />
                   Forma de pago: <strong>{pedidoInfo.forma_pago}</strong>
                 </div>
 

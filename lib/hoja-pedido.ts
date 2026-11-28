@@ -30,6 +30,7 @@ export interface PedidoHoja {
   descuento: number | null
   descuento_tipo?: string | null
   codigo_descuento?: string | null
+  puntos_usados?: number | null
   costo_envio: number
   cargo_zona_extendida?: number | null
   total: number
@@ -131,9 +132,11 @@ async function dibujarHoja(doc: PDFDocument, p: PedidoHoja, origen: string) {
   const descuento = Number(p.descuento || 0)
   const filas: [string, string, boolean][] = [['Subtotal', mxn(p.subtotal), false]]
   if (descuento > 0) filas.push([seguro(etiquetaDescuento(p)), '-' + mxn(descuento), false])
+  const puntos = Number(p.puntos_usados || 0)
+  if (puntos > 0) filas.push(['Puntos Rewards (no facturable)', '-' + mxn(puntos), false])
   filas.push(['Envío', envio === 0 ? 'Gratis' : mxn(envio), false])
   if (cargo > 0) filas.push(['Cargo por zona extendida', mxn(cargo), false])
-  filas.push(['Total', mxn(p.total), true])
+  filas.push([puntos > 0 ? 'Total pagado (facturable)' : 'Total', mxn(p.total), true])
   const colEtiqueta = 612 - M - 230
   for (const [k, v, fuerte] of filas) {
     const f = fuerte ? negrita : normal

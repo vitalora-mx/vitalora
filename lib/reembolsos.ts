@@ -4,6 +4,7 @@ import { formatearNumeroPedido } from '@/lib/utils'
 import { restaurarPrimeraCompraSiAplica } from '@/lib/descuentos'
 import { ajustarComisionPorReembolso, type PiezaDevuelta } from '@/lib/comisiones'
 import { ajustarGananciaPorReembolso } from '@/lib/rewards-ganancias'
+import { devolverPuntosDelPedido, devolverPuntosPorReembolsoParcial } from '@/lib/rewards-canje'
 import { ESTADOS_REEMBOLSABLES, puedeCancelarse } from '@/lib/estados-pedido'
 import { WHATSAPP_URL } from '@/lib/correoPedido'
 import { devolverStockUnaVez } from '@/lib/inventario'
@@ -41,6 +42,7 @@ const falla = (status: number, error: string): Resultado => ({ ok: false, status
 const CAMPOS_PEDIDO = `
   id, estado, metodo_pago, mp_payment_id, mp_preference_id, nombre, apellido, email,
   total, subtotal, descuento, costo_envio, monto_reembolsado, user_id, descuento_tipo,
+  puntos_usados, rewards_canje_id,
   numero_guia, skydropx_shipment_id, cancelado_at, reembolso_en_curso_desde,
   pedido_items ( id, nombre, marca, variante_nombre, precio, cantidad, cantidad_reembolsada ),
   reembolsos ( id, estado, incluye_envio, mp_refund_id )
@@ -164,8 +166,9 @@ export function calcularReembolso(pedido: any, seleccion: SeleccionItem[], inclu
   const incluyeEnvio = incluirEnvio && costoEnvio > 0 && !envioYaDevuelto(pedido)
   const subtotalSel = piezas.reduce((s, p) => s + p.precio * p.cantidad, 0)
   const subtotal = Number(pedido.subtotal || 0)
-  const descuento = Number(pedido.descuento || 0)
-  const parteDescuento = subtotal > 0 && descuento > 0 ? descuento * (subtotalSel / subtotal) : 0
+  // Descuento + puntos Rewards: la parte que les toca a las piezas no se devuelve en dinero
+  const descuento = Number(pedido.descuento || 0) + Number(pedido.puntos_usados || 0)
+  const parteDescuento = subtotal > 0 && descuento > 0 ? Math.min(subtotalSel, descuento * (subtotalSel / subtotal)) : 0
   const monto = r2(Math.min(saldoPorDevolver(pedido), subtotalSel - parteDescuento + (incluyeEnvio ? costoEnvio : 0)))
   return { ok: true, monto: Math.max(0, monto), piezas, incluyeEnvio }
 }
@@ -175,6 +178,8 @@ async function efectosTotal(pedido: any, reembolsoId: number | null, motivo: str
   await restaurarPrimeraCompraSiAplica(pedido)
   await ajustarComisionPorReembolso(pedido.id, { total: true, reembolsoId, motivo, evento })
   await ajustarGananciaPorReembolso(pedido.id, { total: true, reembolsoId, motivo })
+  // Vitalora Rewards: todos los puntos usados en el pedido regresan al Monedero
+  await devolverPuntosDelPedido(pedido.id, { motivo, reembolsoId })
 }
 
 async function marcarPiezasDevueltas(pedido: any, piezas: { pedido_item_id: number; cantidad: number }[]) {
@@ -203,6 +208,11 @@ export async function procesarReembolsoAdmin(pedidoId: number, admin: AdminQueOp
   if (!pedido) return falla(404, 'Pedido no encontrado.')
   if (!ESTADOS_REEMBOLSABLES.includes(pedido.estado)) {
     return falla(400, `No se puede reembolsar un pedido en estado "${pedido.estado}".`)
+  }
+  // Vitalora Rewards: piezas pagadas solo con puntos (sin dinero que devolver)
+  if (Number(pedido.puntos_usados || 0) > 0) {
+    const soloPuntos = await devolucionSoloPuntos(pedido, admin, body)
+    if (soloPuntos) return soloPuntos
   }
   const esTransferencia = pedido.metodo_pago === 'transferencia'
   if (!esTransferencia && !pedido.mp_payment_id) return falla(400, 'Este pedido no tiene un pago de Mercado Pago asociado.')
@@ -301,6 +311,8 @@ export async function procesarReembolsoAdmin(pedidoId: number, admin: AdminQueOp
       await ajustarComisionPorReembolso(pedido.id, { total: false, piezas, reembolsoId: fila.id, motivo: motivoComision, evento: 'reembolso_parcial' })
       // Las piezas ya se marcaron como devueltas (paso 6): la ganancia se recalcula con lo que queda
       await ajustarGananciaPorReembolso(pedido.id, { total: false, reembolsoId: fila.id, motivo: motivoComision })
+      // Puntos usados: regresan en proporción a las piezas devueltas
+      await devolverPuntosPorReembolsoParcial(pedido.id, fila.id, motivoComision)
     }
 
     // 8) Correo al cliente
@@ -312,6 +324,80 @@ export async function procesarReembolsoAdmin(pedidoId: number, admin: AdminQueOp
       monto,
       recordatorio,
       mensaje: `${quedaTotal ? 'Reembolso total' : 'Reembolso parcial'} de ${mxn(monto)} ${esTransferencia ? 'registrado' : 'procesado en Mercado Pago'}. El inventario no se ajusta automáticamente.`,
+    }
+  } finally {
+    await soltarCandado(pedido.id)
+  }
+}
+
+// ============================================================
+// Vitalora Rewards: devolución de piezas que se pagaron SOLO con puntos.
+// Aplica cuando lo seleccionado no tiene dinero que devolver: pedido pagado 100% con
+// puntos (metodo_pago 'puntos') o piezas cuyo precio cubrieron puntos + descuento.
+// Marca las piezas, regresa los puntos que les tocan y queda en el historial con $0.
+// Devuelve null si no aplica (sigue el reembolso normal con dinero).
+// ============================================================
+async function devolucionSoloPuntos(pedido: any, admin: AdminQueOpera, body: any): Promise<Resultado | null> {
+  const esPedidoDePuntos = pedido.metodo_pago === 'puntos'
+  const esTotalPedido = body?.total === true
+  let piezas: (PiezaDevuelta & { pedido_item_id: number })[]
+  if (esTotalPedido) {
+    if (!esPedidoDePuntos) return null // con dinero pagado, el reembolso total normal devuelve dinero y puntos
+    piezas = todasLasPiezas(pedido)
+  } else {
+    if (body?.incluirEnvio === true || (body?.monto != null && body.monto !== '')) return null
+    const calc = calcularReembolso(pedido, Array.isArray(body?.items) ? body.items : [], false)
+    if (!calc.ok) return esPedidoDePuntos ? falla(400, calc.error) : null
+    if (calc.monto > 0 && !esPedidoDePuntos) return null
+    piezas = calc.piezas
+  }
+  if (piezas.length === 0) return esPedidoDePuntos ? falla(400, 'Elige al menos un producto.') : null
+  const motivo = typeof body?.motivo === 'string' ? body.motivo.trim().slice(0, 500) : ''
+
+  if (!(await tomarCandado(pedido.id))) return falla(409, 'Ya hay un reembolso o cancelación en proceso para este pedido. Espera un momento.')
+  const db = createServiceClient()
+  try {
+    const pendientes = new Map<number, number>(todasLasPiezas(pedido).map((p: any) => [p.pedido_item_id, p.cantidad]))
+    for (const p of piezas) pendientes.set(p.pedido_item_id, (pendientes.get(p.pedido_item_id) || 0) - p.cantidad)
+    const todasDevueltas = [...pendientes.values()].every(c => c <= 0)
+    const quedaTodo = todasDevueltas && saldoPorDevolver(pedido) <= 0
+
+    const { data: fila, error: errFila } = await db.from('reembolsos').insert({
+      pedido_id: pedido.id,
+      tipo: quedaTodo ? 'total' : 'parcial',
+      origen: 'admin',
+      metodo: 'ninguno',
+      monto: 0,
+      monto_calculado: 0,
+      ajustado_a_mano: false,
+      incluye_envio: false,
+      items: piezas.map(p => ({ pedido_item_id: p.pedido_item_id, cantidad: p.cantidad })),
+      motivo: motivo || 'Devolución de piezas pagadas con puntos Rewards',
+      admin_email: admin.email,
+    }).select('id').single()
+    if (errFila || !fila) {
+      console.error('Error registrando devolución con puntos:', errFila)
+      return falla(500, 'No se pudo registrar la devolución.')
+    }
+
+    await marcarPiezasDevueltas(pedido, piezas)
+    await db.from('pedidos').update({ estado: quedaTodo ? 'reembolsado' : 'reembolso_parcial' }).eq('id', pedido.id)
+    await db.from('reembolsos').update({ estado: 'completado', completado_at: new Date().toISOString() }).eq('id', fila.id)
+
+    const textoMotivo = `Devolución de piezas del pedido ${formatearNumeroPedido(pedido.id)}`
+    let puntos = 0
+    if (todasDevueltas) {
+      puntos = await devolverPuntosDelPedido(pedido.id, { motivo: textoMotivo, reembolsoId: fila.id })
+      if (quedaTodo) await efectosTotal(pedido, fila.id, textoMotivo, 'reembolso_total')
+    } else {
+      await ajustarComisionPorReembolso(pedido.id, { total: false, piezas, reembolsoId: fila.id, motivo: textoMotivo, evento: 'reembolso_parcial' })
+      await ajustarGananciaPorReembolso(pedido.id, { total: false, reembolsoId: fila.id, motivo: textoMotivo })
+      puntos = await devolverPuntosPorReembolsoParcial(pedido.id, fila.id, textoMotivo)
+    }
+    return {
+      ok: true, monto: 0,
+      mensaje: `Piezas marcadas como devueltas. Se regresaron ${puntos} puntos Rewards al cliente (no había dinero que devolver).`
+        + (todasDevueltas && !quedaTodo ? ' El envío pagado sigue sin devolverse: si corresponde, reembólsalo aparte.' : ''),
     }
   } finally {
     await soltarCandado(pedido.id)
@@ -344,7 +430,10 @@ export async function cancelarPedido(pedidoId: number, admin: AdminQueOpera, mot
     let recordatorio: string | undefined
     let accionMP: (() => Promise<{ ok: boolean; error?: string; refundId?: string | null; monto?: number }>) | null = null
 
-    if (esTransferencia) {
+    if (pedido.metodo_pago === 'puntos') {
+      // Pagado solo con puntos Rewards: no hay dinero que devolver; los puntos regresan abajo
+      huboPago = ['pagado', 'preparando', 'reembolso_parcial'].includes(pedido.estado)
+    } else if (esTransferencia) {
       if (['pagado', 'preparando', 'reembolso_parcial'].includes(pedido.estado)) {
         metodo = 'transferencia'; huboPago = true
         montoDevuelto = saldoPorDevolver(pedido)
@@ -436,6 +525,8 @@ export async function cancelarPedido(pedidoId: number, admin: AdminQueOpera, mot
     //  ni se marcó la primera compra, así que no hay nada que revertir)
     const efectosAplicados = ['pagado', 'preparando', 'enviado', 'entregado', 'reembolso_parcial'].includes(pedido.estado)
     if (huboPago && efectosAplicados) await efectosTotal(pedido, fila.id, `Pedido ${formatearNumeroPedido(pedido.id)} cancelado`, 'cancelacion')
+    // Vitalora Rewards: los puntos apartados o usados regresan siempre (sin pago, en revisión o pagado)
+    const puntosDevueltos = await devolverPuntosDelPedido(pedido.id, { motivo: `Pedido ${formatearNumeroPedido(pedido.id)} cancelado`, reembolsoId: fila.id })
 
     await correoCancelacionCliente(pedido, { monto: montoDevuelto, metodo, confirmado })
 
@@ -445,6 +536,7 @@ export async function cancelarPedido(pedidoId: number, admin: AdminQueOpera, mot
     partes.push(piezasAlInventario > 0
       ? `Se devolvieron ${piezasAlInventario} pieza(s) al inventario.`
       : 'No había stock que devolver al inventario.')
+    if (Number(pedido.puntos_usados || 0) > 0) partes.push(`Puntos Rewards regresados al cliente: ${puntosDevueltos > 0 ? puntosDevueltos : 'ya se habían regresado'}.`)
     return { ok: true, monto: montoDevuelto, recordatorio, mensaje: partes.join(' ') }
   } finally {
     await soltarCandado(pedido.id)

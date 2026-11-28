@@ -20,6 +20,7 @@ export async function GET(req: Request) {
         id,
         created_at,
         total,
+        puntos_usados,
         estado,
         nombre,
         apellido,

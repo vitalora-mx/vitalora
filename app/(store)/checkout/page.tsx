@@ -8,6 +8,8 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { leerPedidoPendiente, guardarPedidoPendiente, borrarPedidoPendiente } from '@/lib/pedido-pendiente'
 import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, cuentaDelBorradorCoincide, type BorradorCheckout } from '@/lib/checkout-borrador'
 import { leerCodigoEnlace, borrarCodigoEnlace } from '@/lib/codigo-guardado'
+import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import CajaPuntos from '@/components/store/rewards/CajaPuntos'
 
 const ENVIO_GRATIS = 1000
 const COSTO_ENVIO = 99
@@ -84,11 +86,15 @@ export default function CheckoutPage() {
   const [codigoInput, setCodigoInput] = useState('')
   const [codigoAplicado, setCodigoAplicado] = useState<{ codigo: string; tipo: string; valor: number; montoDescuento: number; descripcion: string; descuentoEnvio?: string; envioPrecioFijo?: number; ciudadRestringida?: string | null; ciudadCoincide?: boolean; esRewards?: boolean; desdeEnlace?: boolean } | null>(null)
   const [codigoError, setCodigoError] = useState('')
+  // Vitalora Rewards: saldo del Monedero y puntos que el cliente quiere usar
+  const [rewards, setRewards] = useState<{ miembro: boolean; activo?: boolean; disponibles: number } | null>(null)
+  const [puntosUsar, setPuntosUsar] = useState(0)
+  const [avisoPuntos, setAvisoPuntos] = useState('')
   const [validandoCodigo, setValidandoCodigo] = useState(false)
   // Zona extendida: el servidor cotiza en Skydropx al llegar al paso 3 (/api/envio/cotizar)
   const [envioZona, setEnvioZona] = useState<{ estado: 'cargando' | 'ok' | 'sin_cobertura' | 'cp_invalido' | 'sin_verificar'; cargo: number; clave: string }>({ estado: 'cargando', cargo: 0, clave: '' })
   // Respuestas del servidor al pagar
-  const [avisoTotal, setAvisoTotal] = useState<{ subtotal: number; descuento: number; descuentoTipo: string | null; codigo: string | null; costoEnvio: number; cargoZonaExtendida?: number; total: number } | null>(null)
+  const [avisoTotal, setAvisoTotal] = useState<{ subtotal: number; descuento: number; descuentoTipo: string | null; codigo: string | null; puntosUsados?: number; costoEnvio: number; cargoZonaExtendida?: number; total: number } | null>(null)
   const [errorPago, setErrorPago] = useState('')
   const [sesionExpirada, setSesionExpirada] = useState(false)
   const [compraComoInvitado, setCompraComoInvitado] = useState(false)
@@ -102,7 +108,7 @@ export default function CheckoutPage() {
   useEffect(() => { setMounted(true) }, [])
 
   // Si cambia algo que afecta el total, el aviso anterior del servidor ya no aplica
-  useEffect(() => { setAvisoTotal(null); setErrorPago('') }, [items, codigoAplicado, form.ciudad, form.cp, form.colonia, form.estado, metodoPago, descuentoPrimeraCompra])
+  useEffect(() => { setAvisoTotal(null); setErrorPago('') }, [items, codigoAplicado, form.ciudad, form.cp, form.colonia, form.estado, metodoPago, descuentoPrimeraCompra, puntosUsar])
 
   // ── Zona extendida: cotizar cuando el cliente llega al paso 3 o cambia la dirección o el carrito ──
   const itemsEnvio = items.map(i => `${i.id}x${i.cantidad}`).join(',')
@@ -187,6 +193,18 @@ export default function CheckoutPage() {
     }), 300)
     return () => clearTimeout(t)
   }, [mounted, form, paso, metodoPago, direccionSeleccionada, usarNuevaDireccion, compraComoInvitado, codigoAplicado, user?.id])
+
+  // Vitalora Rewards: saldo del Monedero (con sesión). El servidor libera antes los puntos
+  // de pedidos propios que ya no se van a pagar.
+  async function cargarSaldoRewards() {
+    if (!REWARDS_VISIBLE || !user) { setRewards(null); return }
+    try {
+      const res = await fetchCliente('/api/rewards/saldo')
+      const data = await res.json().catch(() => ({}))
+      setRewards(res.ok ? { miembro: !!data.miembro, activo: !!data.activo, disponibles: Number(data.disponibles || 0) } : null)
+    } catch { setRewards(null) }
+  }
+  useEffect(() => { if (mounted) cargarSaldoRewards() }, [mounted, user?.id])
 
   useEffect(() => {
     if (mounted && isLoggedIn() && user && !perfilCargado) {
@@ -325,9 +343,15 @@ export default function CheckoutPage() {
   const zonaActual = envioZona.clave === claveEnvio ? envioZona : { estado: 'cargando' as const, cargo: 0, clave: claveEnvio }
   const cargoZona = zonaActual.estado === 'ok' ? zonaActual.cargo : 0
   const envioListo = zonaActual.estado === 'ok' || zonaActual.estado === 'sin_verificar'
-  const totalFinal = subtotal - montoDescuento + costoEnvio + cargoZona
-  // (helper definido abajo del archivo)
   const logueado = isLoggedIn()
+  // Vitalora Rewards: hasta el total de los productos después del descuento (nunca el envío)
+  const usaSesion = logueado && !compraComoInvitado
+  const puedeUsarPuntos = REWARDS_VISIBLE && usaSesion && !!rewards?.miembro && !!rewards?.activo && (rewards?.disponibles ?? 0) > 0
+  const maxPuntos = puedeUsarPuntos ? Math.max(0, Math.min(Math.floor(rewards!.disponibles), Math.floor(subtotal - montoDescuento))) : 0
+  const puntosAplicados = Math.min(puntosUsar, maxPuntos)
+  const totalFinal = subtotal - montoDescuento - puntosAplicados + costoEnvio + cargoZona
+  // Todo cubierto con puntos (envío gratis y sin zona extendida): se confirma sin pagar
+  const pagoConPuntos = puntosAplicados > 0 && totalFinal <= 0
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
     setForm({ ...form, [e.target.name]: e.target.value })
@@ -355,10 +379,12 @@ export default function CheckoutPage() {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
 
     const totalEsperado = opciones.totalEsperado ?? (avisoTotal ? avisoTotal.total : totalFinal)
-    const esTransferencia = metodoPago === 'transferencia'
+    const conPuntos = conSesion && !opciones.sinToken ? puntosAplicados : 0
+    const soloPuntos = conPuntos > 0 && totalEsperado <= 0
+    const esTransferencia = !soloPuntos && metodoPago === 'transferencia'
 
     try {
-      const res = await fetch(esTransferencia ? '/api/transferencia/crear' : '/api/crear-preferencia', {
+      const res = await fetch(soloPuntos ? '/api/pedido-con-puntos' : esTransferencia ? '/api/transferencia/crear' : '/api/crear-preferencia', {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -366,6 +392,7 @@ export default function CheckoutPage() {
           comprador: { nombre: form.nombre, apellido: form.apellido, email: form.email, telefono: form.telefono },
           direccion: { cp: form.cp, calle: form.calle, numero: form.numero, interior: form.interior, colonia: form.colonia, ciudad: form.ciudad, estado: form.estado, referencia: form.referencia },
           codigoDescuento: codigoAplicado?.codigo || null,
+          puntosUsar: conPuntos,
           totalEsperado,
           conSesion,
           // Pedido de MP que este navegador dejó pendiente: se reutiliza si es el mismo, o se abandona
@@ -378,6 +405,21 @@ export default function CheckoutPage() {
       if (res.status === 401 && data.sesionExpirada) {
         setSesionExpirada(true)
         setEnviando(false)
+        return
+      }
+      // Vitalora Rewards: el saldo cambió (o no se pudieron apartar los puntos)
+      if (data.puntosCambio) {
+        setAvisoPuntos(data.error || 'Tu saldo de puntos cambió.')
+        if (typeof data.maxPuntos === 'number') setPuntosUsar(p => Math.min(p, data.maxPuntos))
+        await cargarSaldoRewards()
+        setEnviando(false)
+        return
+      }
+      // Pedido pagado completo con puntos: listo, sin pasar por ningún pago
+      if (soloPuntos && data.ok && data.pedidoId) {
+        borrarPedidoPendiente()
+        borrarBorradorCheckout()
+        irA('/gracias')
         return
       }
       // El total del servidor es distinto al que vio el cliente: mostrar el correcto
@@ -422,6 +464,7 @@ export default function CheckoutPage() {
   function continuarComoInvitado() {
     setCompraComoInvitado(true)
     setDescuentoPrimeraCompra(false)
+    setPuntosUsar(0)
     const descuentoInvitado = codigoAplicado ? codigoAplicado.montoDescuento : 0
     handlePagar({ sinToken: true, totalEsperado: subtotal - descuentoInvitado + costoEnvio + cargoZona })
   }
@@ -733,8 +776,15 @@ export default function CheckoutPage() {
                   </label>
                 </div>
 
+                {/* Todo cubierto con puntos: no hay método de pago */}
+                {pagoConPuntos && (
+                  <div style={{ marginBottom: '24px', padding: '16px', background: '#FAF6EC', border: '1px solid #EAD9B0', borderRadius: '6px' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: '#8A6D2B', marginBottom: '4px' }}>✦ Tus puntos cubren todo el pedido</div>
+                    <div style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.6 }}>Usarás {puntosAplicados.toLocaleString('es-MX')} puntos de tu Monedero Rewards. No hay nada que pagar: confirma tu pedido y lo preparamos.</div>
+                  </div>
+                )}
                 {/* metodo-pago-selector */}
-                <div style={{ marginBottom: '24px' }}>
+                <div style={{ marginBottom: '24px', display: pagoConPuntos ? 'none' : 'block' }}>
                   <div style={{ fontSize: '11px', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '12px' }}>Metodo de pago</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div onClick={() => setMetodoPago('mercadopago')} style={{ padding: '16px', border: '2px solid', borderColor: metodoPago === 'mercadopago' ? 'var(--sage-deep)' : 'var(--line)', borderRadius: '6px', cursor: 'pointer', background: metodoPago === 'mercadopago' ? '#F0F7F0' : 'white', transition: 'border-color 0.2s ease, background-color 0.2s ease' }}>
@@ -789,6 +839,9 @@ export default function CheckoutPage() {
                       {avisoTotal.descuento > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: '#3A5A3A' }}><span>{avisoTotal.codigo ? 'Código ' + avisoTotal.codigo : 'Descuento 5% primera compra'}</span><span>-${avisoTotal.descuento.toLocaleString()} MXN</span></div>
                       )}
+                      {(avisoTotal.puntosUsados || 0) > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#8A6D2B' }}><span>Puntos Rewards</span><span>-${(avisoTotal.puntosUsados || 0).toLocaleString()} MXN</span></div>
+                      )}
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Envío</span><span>{avisoTotal.costoEnvio === 0 ? 'Gratis' : `$${avisoTotal.costoEnvio.toLocaleString()} MXN`}</span></div>
                       {(avisoTotal.cargoZonaExtendida || 0) > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Cargo por zona extendida</span><span>${(avisoTotal.cargoZonaExtendida || 0).toLocaleString()} MXN</span></div>
@@ -807,7 +860,7 @@ export default function CheckoutPage() {
                 <div style={{ display: 'flex', gap: '16px' }}>
                   <button onClick={() => setPaso(2)} style={{ flex: 1, padding: '18px', background: 'none', border: '1px solid var(--line)', fontSize: '13px', letterSpacing: '0.2em', textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'inherit', borderRadius: '2px', color: 'var(--text-muted)' }}>← Regresar</button>
                   <button onClick={() => handlePagar()} disabled={!validarPaso3() || !envioListo || enviando || sesionExpirada} style={{ flex: 2, padding: '18px', background: validarPaso3() && envioListo ? 'var(--gold)' : 'var(--line)', color: validarPaso3() && envioListo ? 'var(--black)' : 'var(--text-muted)', border: 'none', fontSize: '13px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 700, cursor: validarPaso3() && envioListo ? 'pointer' : 'not-allowed', fontFamily: 'inherit', borderRadius: '2px', opacity: enviando ? 0.7 : 1 }}>
-                    {enviando ? 'Procesando...' : zonaActual.estado === 'cargando' ? 'Calculando envío...' : avisoTotal
+                    {enviando ? 'Procesando...' : zonaActual.estado === 'cargando' ? 'Calculando envío...' : pagoConPuntos && !avisoTotal ? 'Confirmar pedido con puntos' : avisoTotal
                       ? `${metodoPago === 'transferencia' ? 'Continuar' : 'Pagar'} $${avisoTotal.total.toLocaleString()} MXN`
                       : (metodoPago === 'transferencia' ? 'Continuar con transferencia' : 'Pagar con Mercado Pago')}
                   </button>
@@ -845,6 +898,11 @@ export default function CheckoutPage() {
                 {montoDescuento > 0 && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#3A8A3A', fontWeight: 500 }}>
                     <span>{codigoAplicado ? '🏷️ ' + codigoAplicado.codigo : '🎉 Descuento 5%'}</span><span>-${montoDescuento.toLocaleString()} MXN</span>
+                  </div>
+                )}
+                {puntosAplicados > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: '#8A6D2B', fontWeight: 500 }}>
+                    <span>✦ Puntos Rewards</span><span>-${puntosAplicados.toLocaleString()} MXN</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', color: costoEnvio === 0 ? '#6B8F6B' : 'var(--text-muted)' }}>
@@ -887,6 +945,17 @@ export default function CheckoutPage() {
                 </div>
               )}
             </div>
+
+            {/* Vitalora Rewards: usar puntos (con sesión) o aviso para iniciar sesión */}
+            {puedeUsarPuntos && (
+              <CajaPuntos disponibles={rewards!.disponibles} maximo={maxPuntos} aplicados={puntosAplicados} aviso={avisoPuntos}
+                onAplicar={p => { setPuntosUsar(p); setAvisoPuntos('') }} />
+            )}
+            {REWARDS_VISIBLE && !usaSesion && (
+              <div style={{ marginTop: '16px', padding: '14px 16px', background: '#FAF6EC', border: '1px solid #EAD9B0', borderRadius: '4px', fontSize: '12px', color: '#8A6D2B', lineHeight: 1.6, textAlign: 'center' }}>
+                ✦ ¿Tienes puntos Rewards? <Link href="/cuenta" style={{ color: '#8A6D2B', fontWeight: 600, textDecoration: 'underline' }}>Inicia sesión</Link> para usarlos.
+              </div>
+            )}
 
             {!logueado && (
               <div style={{ marginTop: '16px', padding: '16px', background: '#F5F0FF', border: '1px solid #D5C8F0', borderRadius: '4px', textAlign: 'center' }}>

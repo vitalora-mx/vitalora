@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCliente } from '@/lib/cliente-auth'
 import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, historialDe } from '@/lib/rewards'
+import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
+import { abandonarPendientesConPuntosDelUsuario } from '@/lib/abandonados'
 
 // GET — Monedero Rewards del cliente de la sesión.
 // { miembro: null } si no está inscrito; si lo está: código, estado, saldo e historial.
@@ -16,6 +18,11 @@ export async function GET(req: NextRequest) {
     if (!miembro) return NextResponse.json({ miembro: null })
 
     const antesDe = Number(req.nextUrl.searchParams.get('antesDe')) || null
+    // Puntos apartados en pedidos propios que ya no se van a pagar: regresan antes de mostrar el saldo
+    if (!antesDe) {
+      await abandonarPendientesConPuntosDelUsuario(auth.cliente.id)
+      await liberarPuntosDePedidosSinPago(auth.cliente.id)
+    }
     const historial = await historialDe(miembro.id, auth.cliente.id, { antesDe })
     if (antesDe) return NextResponse.json(historial)
 

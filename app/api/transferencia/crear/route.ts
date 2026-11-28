@@ -3,6 +3,8 @@ import { randomBytes } from 'crypto'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
 import { huellaPedido, revisarPedidoPrevio } from '@/lib/abandonados'
+import { apartarPuntos, devolverPuntosDelPedido } from '@/lib/rewards-canje'
+import { createServiceClient } from '@/lib/supabase/service'
 import { correoInstruccionesTransferencia } from '@/lib/correoTransferencia'
 import { HORAS_PARA_PAGAR } from '@/lib/datos-transferencia'
 
@@ -30,6 +32,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ totalCambio: true, desglose: desglose(p) }, { status: 409 })
     }
 
+    // Pedido de $0 (todo con puntos): no hay nada que transferir
+    if (p.total <= 0) {
+      return NextResponse.json({ error: 'Este pedido se paga completo con tus puntos: usa "Confirmar pedido con puntos".', usarConfirmarConPuntos: true }, { status: 400 })
+    }
+
     // Si dejó un pedido de Mercado Pago pendiente sin pago, se abandona (cambió a transferencia)
     await revisarPedidoPrevio(body?.pedidoPrevio, huellaPedido(p), 'transferencia')
 
@@ -48,6 +55,17 @@ export async function POST(req: NextRequest) {
       acceso_token: accesoToken,
     })
     if (!pedido) return NextResponse.json({ error: 'Error guardando pedido' }, { status: 500 })
+
+    // Vitalora Rewards: apartar los puntos (si el saldo cambió, el pedido no sigue).
+    // Si la transferencia no llega a tiempo, el cron lo pasa a 'cancelado_sin_pago' y se liberan.
+    if (p.puntosUsados > 0 && p.miembroCanjeId) {
+      const apartado = await apartarPuntos(pedido.id, p.miembroCanjeId, p.puntosUsados)
+      if (!apartado.ok) {
+        await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' }).eq('id', pedido.id).eq('estado', 'esperando_comprobante')
+        await devolverPuntosDelPedido(pedido.id, { motivo: 'Pedido no creado: puntos liberados' })
+        return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
+      }
+    }
 
     // Correo con el enlace (con token), datos bancarios, monto y plazo: así puede volver aunque cierre la pestaña
     await correoInstruccionesTransferencia(

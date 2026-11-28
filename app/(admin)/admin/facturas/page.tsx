@@ -7,6 +7,7 @@ interface Factura {
   id: number
   created_at: string
   total: number
+  puntos_usados?: number | null
   estado: string
   factura_estado: string | null
   nombre: string | null
@@ -216,6 +217,7 @@ function ModalDetalle({ factura, onClose, onActualizado }: {
             { label: 'Uso CFDI', valor: factura.uso_cfdi ?? '—' },
             { label: 'Régimen fiscal', valor: factura.regimen_fiscal ?? '—' },
             { label: 'Código postal', valor: factura.cp_fiscal ?? '—' },
+            ...(Number(factura.puntos_usados || 0) > 0 ? [{ label: 'Pagado con puntos Rewards (no se factura)', valor: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(factura.puntos_usados)) }] : []),
             { label: 'Total a facturar', valor: new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(factura.total), destacado: true },
           ].map((f, i) => (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: '1px solid #F0EDE5' }}>

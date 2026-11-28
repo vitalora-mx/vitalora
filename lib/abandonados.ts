@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import type { PedidoCalculado } from '@/lib/checkout'
 import { caducarPreferenciaMP } from '@/lib/reembolsos'
+import { devolverPuntosDelPedido } from '@/lib/rewards-canje'
 
 // ============================================================
 // Pedidos abandonados (SOLO SERVIDOR)
@@ -26,6 +27,7 @@ export function huellaPedido(p: PedidoCalculado): string {
       .sort((a, b) => String(a).localeCompare(String(b))),
     codigo: norm(p.codigo),
     descuento: Number(p.descuento || 0),
+    puntos: Number(p.puntosUsados || 0),
     envio: Number(p.costoEnvio || 0),
     total: Number(p.total || 0),
     usuario: p.userId ?? null,
@@ -50,10 +52,12 @@ export async function abandonarPedido(pedidoId: number): Promise<boolean> {
     .eq('id', pedidoId)
     .eq('estado', 'pendiente')
     .is('mp_payment_id', null)
-    .select('id, mp_preference_id')
+    .select('id, mp_preference_id, puntos_usados')
   const pedido = data?.[0]
   if (!pedido) return false
   if (pedido.mp_preference_id) await caducarPreferenciaMP(pedido.mp_preference_id)
+  // Vitalora Rewards: los puntos apartados regresan al Monedero
+  if (Number(pedido.puntos_usados || 0) > 0) await devolverPuntosDelPedido(pedido.id, { motivo: 'Pedido abandonado: puntos liberados' })
   return true
 }
 
@@ -101,21 +105,47 @@ export async function limpiarPendientesViejos(): Promise<{ abandonados: number[]
   const conPago: number[] = []
   for (const p of viejos || []) {
     if (p.metodo_pago === 'transferencia') continue
-    try {
-      const res = await fetch(`https://api.mercadopago.com/v1/payments/search?external_reference=${p.id}`, {
-        headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
-      })
-      if (!res.ok) continue // si MP no responde, se intenta mañana
-      const datos = await res.json()
-      const pagos = (datos.results || []) as { status: string }[]
-      if (pagos.some(x => ['approved', 'pending', 'in_process', 'authorized'].includes(x.status))) {
-        conPago.push(p.id)
-        continue
-      }
-      if (await abandonarPedido(p.id)) abandonados.push(p.id)
-    } catch (e) {
-      console.error('Error revisando pedido pendiente', p.id, e)
-    }
+    const r = await abandonarSiNoHayPago(p.id)
+    if (r === 'abandonado') abandonados.push(p.id)
+    if (r === 'conPago') conPago.push(p.id)
   }
   return { abandonados, conPago }
+}
+
+// Pregunta a MP si el pedido tiene algún pago (aprobado, ficha OXXO pendiente, en proceso);
+// si no tiene ninguno, lo abandona (y libera sus puntos Rewards). Si MP no responde, no toca nada.
+async function abandonarSiNoHayPago(pedidoId: number): Promise<'abandonado' | 'conPago' | 'sinCambio'> {
+  try {
+    const res = await fetch(`https://api.mercadopago.com/v1/payments/search?external_reference=${pedidoId}`, {
+      headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
+    })
+    if (!res.ok) return 'sinCambio' // si MP no responde, se intenta después
+    const datos = await res.json()
+    const pagos = (datos.results || []) as { status: string }[]
+    if (pagos.some(x => ['approved', 'pending', 'in_process', 'authorized'].includes(x.status))) return 'conPago'
+    return (await abandonarPedido(pedidoId)) ? 'abandonado' : 'sinCambio'
+  } catch (e) {
+    console.error('Error revisando pedido pendiente', pedidoId, e)
+    return 'sinCambio'
+  }
+}
+
+// Vitalora Rewards: al abrir el checkout o Mi cuenta → Rewards, los pedidos de Mercado Pago
+// del propio cliente que apartaron puntos y llevan más de 2 horas sin pago se abandonan
+// (como haría el cron), para que vea su saldo correcto sin esperar al día siguiente.
+export async function abandonarPendientesConPuntosDelUsuario(userId: string): Promise<number[]> {
+  const limite = new Date(Date.now() - HORAS_ABANDONO * 60 * 60 * 1000).toISOString()
+  const { data } = await createServiceClient()
+    .from('pedidos')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('estado', 'pendiente')
+    .eq('metodo_pago', 'mercadopago')
+    .is('mp_payment_id', null)
+    .gt('puntos_usados', 0)
+    .lt('created_at', limite)
+    .limit(10)
+  const abandonados: number[] = []
+  for (const p of data || []) if ((await abandonarSiNoHayPago(p.id)) === 'abandonado') abandonados.push(p.id)
+  return abandonados
 }
