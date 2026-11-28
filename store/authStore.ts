@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { borrarBorradorCheckout } from '@/lib/checkout-borrador'
 
 // La sesión real vive en cookies httpOnly "vt-cliente" (lib/cliente-auth.ts).
 // Aquí solo se guarda quién es el usuario y su perfil, para mostrarlos en pantalla.
@@ -41,9 +42,11 @@ export const useAuthStore = create<AuthStore>()(
       perfil: null,
       setAuth: (user) => set({ user: { id: user.id, email: user.email } }),
       setPerfil: (perfil) => set({ perfil }),
-      logout: () => set({ user: null, perfil: null }),
+      // Al salir de la cuenta también se borra el avance del checkout (datos personales y dirección)
+      logout: () => { borrarBorradorCheckout(); set({ user: null, perfil: null }) },
       cerrarSesion: async () => {
         try { await fetch('/api/cuenta/auth', { method: 'DELETE' }) } catch { /* sin red: igual se limpia */ }
+        borrarBorradorCheckout()
         set({ user: null, perfil: null })
       },
       isLoggedIn: () => !!get().user,

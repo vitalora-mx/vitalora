@@ -19,6 +19,16 @@ export interface BorradorCheckout {
   usarNuevaDireccion: boolean
   compraComoInvitado: boolean
   codigo: string
+  // De qué cuenta es el avance (id del usuario) o null si se llenó sin sesión.
+  // El checkout lo descarta si ahora hay sesión con OTRA cuenta (ver cuentaDelBorradorCoincide).
+  cuenta: string | null
+}
+
+// ¿El avance guardado se puede usar con la sesión actual?
+// - Avance de una cuenta: solo con esa misma cuenta (ni con otra ni sin sesión).
+// - Avance sin sesión: se conserva si después se inicia sesión (es la misma persona llenando).
+export function cuentaDelBorradorCoincide(b: BorradorCheckout, usuarioActual: string | null): boolean {
+  return b.cuenta === null || b.cuenta === usuarioActual
 }
 
 const CAMPOS_FORM = ['nombre', 'apellido', 'email', 'telefono', 'calle', 'numero', 'interior', 'colonia', 'ciudad', 'estado', 'cp', 'referencia']
@@ -47,6 +57,7 @@ export function leerBorradorCheckout(): BorradorCheckout | null {
       usarNuevaDireccion: d.usarNuevaDireccion === true,
       compraComoInvitado: d.compraComoInvitado === true,
       codigo: typeof d.codigo === 'string' ? d.codigo.slice(0, 50) : '',
+      cuenta: typeof d.cuenta === 'string' && d.cuenta ? d.cuenta.slice(0, 64) : null,
     }
   } catch {
     return null
@@ -67,6 +78,7 @@ export function guardarBorradorCheckout(b: BorradorCheckout) {
       usarNuevaDireccion: b.usarNuevaDireccion,
       compraComoInvitado: b.compraComoInvitado,
       codigo: b.codigo,
+      cuenta: b.cuenta,
       guardadoEn: Date.now(),
     }))
   } catch { /* sin almacenamiento: no pasa nada */ }

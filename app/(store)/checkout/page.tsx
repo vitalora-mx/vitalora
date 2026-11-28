@@ -6,7 +6,7 @@ import { useCartStore } from '@/store/cartStore'
 import { useAuthStore, fetchCliente } from '@/store/authStore'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { leerPedidoPendiente, guardarPedidoPendiente, borrarPedidoPendiente } from '@/lib/pedido-pendiente'
-import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, type BorradorCheckout } from '@/lib/checkout-borrador'
+import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, cuentaDelBorradorCoincide, type BorradorCheckout } from '@/lib/checkout-borrador'
 import { leerCodigoEnlace, borrarCodigoEnlace } from '@/lib/codigo-guardado'
 
 const ENVIO_GRATIS = 1000
@@ -143,7 +143,12 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!mounted || borradorRestaurado.current) return
     borradorRestaurado.current = true
-    const b = leerBorradorCheckout()
+    let b = leerBorradorCheckout()
+    // Avance de otra cuenta (o de una cuenta cuya sesión ya no está): no se usa ningún dato
+    if (b && !cuentaDelBorradorCoincide(b, useAuthStore.getState().user?.id ?? null)) {
+      borrarBorradorCheckout()
+      b = null
+    }
     // Código de un enlace ?codigo= (lib/codigo-guardado.ts): se aplica solo si el avance
     // guardado no trae un código escrito por el cliente, que siempre gana
     const enlace = b?.codigo ? null : leerCodigoEnlace()
@@ -178,9 +183,10 @@ export default function CheckoutPage() {
       // Solo se guarda un código escrito por el cliente; el de un enlace se vuelve a leer de
       // lib/codigo-guardado.ts (así respeta sus 30 días y que un enlace nuevo reemplace al anterior)
       codigo: codigoAplicado && !codigoAplicado.desdeEnlace ? codigoAplicado.codigo : '',
+      cuenta: user?.id ?? null,
     }), 300)
     return () => clearTimeout(t)
-  }, [mounted, form, paso, metodoPago, direccionSeleccionada, usarNuevaDireccion, compraComoInvitado, codigoAplicado])
+  }, [mounted, form, paso, metodoPago, direccionSeleccionada, usarNuevaDireccion, compraComoInvitado, codigoAplicado, user?.id])
 
   useEffect(() => {
     if (mounted && isLoggedIn() && user && !perfilCargado) {
