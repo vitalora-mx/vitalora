@@ -20,6 +20,7 @@ export const TODAS_SECCIONES = [
   '/admin/influencer-pagos',     // Pagos
   '/admin/cambios-fiscales',
   '/admin/clientes',
+  '/admin/rewards',
   '/admin/reportes',
   '/admin/lora',
   '/admin/usuarios',             // Gestion de usuarios (solo dueno) - se crea en etapa 4
@@ -45,6 +46,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/influencer-pagos',
     '/admin/cambios-fiscales',
     '/admin/clientes',
+    '/admin/rewards',
     '/admin/reportes',
     '/admin/lora',
   ],
@@ -67,6 +69,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/facturas',
     '/admin/inventario',
     '/admin/clientes',
+    '/admin/rewards',
   ],
 }
 

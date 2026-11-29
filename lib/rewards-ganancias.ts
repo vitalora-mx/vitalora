@@ -42,7 +42,7 @@ export function gananciaRestante(p: {
 }
 
 // Correo y nombre del dueño de un miembro (null si no hay cuenta: miembro eliminado)
-async function contactoMiembro(miembroId: number): Promise<{ email: string; nombre: string; userId: string } | null> {
+export async function contactoMiembro(miembroId: number): Promise<{ email: string; nombre: string; userId: string } | null> {
   const db = createServiceClient()
   const { data: m } = await db.from('rewards_miembros').select('user_id').eq('id', miembroId).maybeSingle()
   if (!m?.user_id) return null

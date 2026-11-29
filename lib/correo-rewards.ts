@@ -121,3 +121,14 @@ export function enviarAjusteRewards(p: { email: string; nombre: string; puntos: 
      <p style="${PARRAFO}">Si tienes dudas, escríbenos a hola@vitalora.com.mx.</p>`,
   ), 'ajuste')
 }
+
+// Ajuste hecho a mano desde el admin (solo si se marcó "Avisar al cliente"). La nota interna nunca va aquí.
+export function enviarAjusteManual(p: { email: string; nombre: string; puntos: number; motivo: string; saldo: number }) {
+  return enviar(p.email, 'Ajustamos tu Monedero Rewards', cuerpoRewards(
+    'Ajustamos tu Monedero Rewards',
+    `<p style="${PARRAFO}">Hola, ${escapar(p.nombre)}: ${p.puntos > 0 ? 'agregamos' : 'descontamos'} <strong>${puntosTexto(Math.abs(p.puntos))}</strong> ${p.puntos > 0 ? 'a' : 'de'} tu Monedero Rewards.</p>
+     <p style="${PARRAFO}">Motivo: ${escapar(p.motivo)}</p>
+     ${bloquePuntos(p.saldo.toLocaleString('es-MX'), 'puntos disponibles ahora')}
+     <p style="${PARRAFO}">Si tienes dudas, escríbenos a hola@vitalora.com.mx.</p>`,
+  ), 'ajuste manual')
+}
