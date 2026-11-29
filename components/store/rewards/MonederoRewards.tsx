@@ -20,7 +20,7 @@ interface DatosMonedero {
 
 const puntosTexto = (n: number) => `${n.toLocaleString('es-MX')} ${Math.abs(n) === 1 ? 'punto' : 'puntos'}`
 
-// Pestaña "Rewards" de Mi cuenta.
+// Pestaña "Rewards" de Mi cuenta (solo para quien ya está inscrito).
 export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
   const [datos, setDatos] = useState<DatosMonedero | null>(null)
   const [error, setError] = useState('')
@@ -64,21 +64,8 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
   }
   if (!datos) return <div style={{ ...tarjeta, color: '#888', fontSize: '14px' }}>Cargando tu Monedero…</div>
 
-  // No es miembro: invitación
-  if (!datos.miembro) {
-    return (
-      <div style={{ ...tarjeta, textAlign: 'center', padding: isMobile ? '32px 20px' : '48px 32px' }}>
-        <p style={{ fontSize: '11px', letterSpacing: '0.25em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '12px' }}>Vitalora Rewards</p>
-        <h2 style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '30px', color: 'var(--black)', marginBottom: '12px', fontWeight: 400 }}>Comparte lo que amas y gana puntos</h2>
-        <p style={{ fontSize: '14px', color: '#666', lineHeight: 1.7, maxWidth: '460px', margin: '0 auto 24px' }}>
-          Con tu código personal, quien compre obtiene 5% de descuento en productos y tú recibes 10% en puntos. Cada punto vale $1 de descuento en tus próximas compras.
-        </p>
-        <Link href="/rewards" style={{ display: 'inline-block', padding: '14px 32px', background: 'var(--black)', color: 'var(--gold)', borderRadius: '4px', fontSize: '12px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', textDecoration: 'none' }}>
-          Conocer Rewards
-        </Link>
-      </div>
-    )
-  }
+  // Sin inscripción no se muestra nada de Rewards en Mi cuenta (la entrada es la página pública)
+  if (!datos.miembro) return null
 
   const { miembro, saldo = { disponibles: 0, pendientes: 0 }, movimientos = [], hayMas = false } = datos
 

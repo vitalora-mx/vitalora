@@ -51,12 +51,18 @@ export default function CuentaPage() {
   const [esInfluencerCuenta, setEsInfluencerCuenta] = useState(false)
   // ?tab=pedidos abre "Mis pedidos" (enlace del correo de entrega para dejar reseña);
   // ?tab=rewards abre el Monedero Rewards (correo de bienvenida y página /rewards)
-  const [tab, setTab] = useState(() => {
+  const [tabElegida, setTab] = useState(() => {
     const t = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
     if (t === 'pedidos') return 'pedidos'
     if (t === 'rewards' && REWARDS_VISIBLE) return 'rewards'
     return 'perfil'
   })
+  // La pestaña Rewards solo existe para quien ya está inscrito. Sin inscripción, o mientras no se
+  // sabe, Mi cuenta no muestra nada de Rewards. Se guarda de qué usuario es la respuesta.
+  const [rewardsDe, setRewardsDe] = useState<{ userId: string; miembro: boolean } | null>(null)
+  const rewardsListo = !!user && rewardsDe?.userId === user.id
+  const esMiembroRewards = REWARDS_VISIBLE && rewardsListo && !!rewardsDe?.miembro
+  const tab = tabElegida === 'rewards' && rewardsListo && !esMiembroRewards ? 'perfil' : tabElegida
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [resenando, setResenando] = useState<{ id: number; nombre: string } | null>(null)
   const [resenaOk, setResenaOk] = useState(false)
@@ -91,6 +97,26 @@ export default function CuentaPage() {
 
   useEffect(() => { setMounted(true) }, [])
   useEffect(() => { if (user) { cargarPerfil(); cargarPedidos(); cargarRegimenes(); cargarDirecciones() } }, [user?.id])
+
+  useEffect(() => {
+    const userId = user?.id
+    if (!REWARDS_VISIBLE || !userId) return
+    let vigente = true
+    const consultar = async (intentos: number) => {
+      try {
+        const res = await fetchCliente('/api/rewards/mi-cuenta?solo=miembro')
+        if (!res.ok) throw new Error(String(res.status))
+        const data = await res.json()
+        if (vigente) setRewardsDe({ userId, miembro: data.miembro === true })
+      } catch {
+        if (!vigente) return
+        if (intentos > 0) setTimeout(() => { if (vigente) consultar(intentos - 1) }, 1500)
+        else setRewardsDe({ userId, miembro: false })
+      }
+    }
+    consultar(2)
+    return () => { vigente = false }
+  }, [user?.id])
 
   async function cargarPerfil() {
     if (!user) return
@@ -291,7 +317,7 @@ export default function CuentaPage() {
             1px hacia abajo y hacía aparecer una barra de desplazamiento vertical con ▲▼ en Windows).
             En celular se deslizan de lado, sin barra visible (.pestanas-cuenta en globals.css). */}
         <div className="pestanas-cuenta" style={{ display: 'flex', alignItems: 'stretch', gap: '0', boxShadow: 'inset 0 -1px 0 #DDD', marginBottom: '32px', overflowX: 'auto', overflowY: 'hidden' }}>
-          {[{ key: 'perfil', label: 'Perfil' }, { key: 'direcciones', label: 'Mis Direcciones' }, { key: 'facturacion', label: 'Facturación' }, { key: 'pedidos', label: 'Mis Pedidos' }, ...(REWARDS_VISIBLE ? [{ key: 'rewards', label: 'Rewards' }] : []), { key: 'ayuda', label: 'Ayuda' }].map(t => {
+          {[{ key: 'perfil', label: 'Perfil' }, { key: 'direcciones', label: 'Mis Direcciones' }, { key: 'facturacion', label: 'Facturación' }, { key: 'pedidos', label: 'Mis Pedidos' }, ...(esMiembroRewards ? [{ key: 'rewards', label: 'Rewards' }] : []), { key: 'ayuda', label: 'Ayuda' }].map(t => {
             const activa = tab === t.key
             const base: React.CSSProperties = { border: 'none', background: 'none', fontSize: '13px', letterSpacing: '0.08em', textTransform: 'uppercase', cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap', flexShrink: 0 }
             if (t.key === 'rewards') {
@@ -514,7 +540,7 @@ export default function CuentaPage() {
         )}
 
         {/* REWARDS */}
-        {tab === 'rewards' && REWARDS_VISIBLE && <MonederoRewards isMobile={isMobile} />}
+        {tab === 'rewards' && (esMiembroRewards ? <MonederoRewards isMobile={isMobile} /> : <p style={{ fontSize: '14px', color: '#888' }}>Cargando…</p>)}
 
         {/* AYUDA */}
         {tab === 'ayuda' && (

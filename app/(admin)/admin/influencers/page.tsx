@@ -130,6 +130,8 @@ function ModalDetalle({ inf, onClose, onAccion }: {
         setErrorBorrar(data.error ?? 'No se pudo eliminar.')
         setProcesando(false)
       } else {
+        if (data.cuenta === 'conservada') window.alert('Embajadora eliminada. Su cuenta de acceso se conservó porque también es cliente o admin.')
+        if (data.cuenta === 'error') window.alert('Embajadora eliminada, pero no se pudo borrar su cuenta de acceso.')
         // Recargar la lista cerrando el modal
         await onAccion(inf.id, 'recargar')
         onClose()
@@ -265,7 +267,7 @@ function ModalDetalle({ inf, onClose, onAccion }: {
           {confirmarBorrar ? (
             <div>
               <p style={{ fontSize: '13px', color: '#0E0E0E', fontWeight: 500, marginBottom: '6px' }}>¿Eliminar a {inf.nombre} permanentemente?</p>
-              <p style={{ fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5, marginBottom: '12px' }}>Se borrará su registro, código, cuenta de acceso e historial. El correo quedará libre para registrarse de nuevo. Esta acción no se puede deshacer.</p>
+              <p style={{ fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5, marginBottom: '12px' }}>Se borrará su registro, código, historial y cuenta de acceso (la cuenta se conserva si también es cliente o admin; si se borra, el correo quedará libre para registrarse de nuevo). Esta acción no se puede deshacer.</p>
               {errorBorrar && <p style={{ fontSize: '12px', color: '#EF4444', marginBottom: '10px' }}>{errorBorrar}</p>}
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={() => { setConfirmarBorrar(false); setErrorBorrar('') }} disabled={procesando}

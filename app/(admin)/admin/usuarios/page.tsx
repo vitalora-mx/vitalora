@@ -126,18 +126,23 @@ export default function AdminUsuariosPage() {
 
   async function eliminar(id: string, nombre: string) {
     if (!yo) return
-    if (!confirm(`¿Eliminar a ${nombre} por completo? Esta acción no se puede deshacer. Si quieres darle acceso de nuevo, tendrás que enviarle una nueva invitación.`)) return
+    if (!confirm(`¿Quitar a ${nombre} del admin? Su cuenta de acceso también se borra, salvo que sea cliente de la tienda: en ese caso se conserva. Si quieres darle acceso de nuevo, tendrás que enviarle una nueva invitación.`)) return
     try {
       const res = await fetch(`/api/admin/usuarios?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
       })
       const data = await res.json()
       if (data.error) setMensaje('Error: ' + data.error)
-      else { setMensaje('Usuario eliminado.'); cargar() }
+      else {
+        setMensaje(data.cuenta === 'conservada' ? 'Usuario quitado del admin. Su cuenta se conservó porque también es cliente o embajadora.'
+          : data.cuenta === 'error' ? 'Usuario quitado del admin, pero no se pudo borrar su cuenta de acceso.'
+          : 'Usuario eliminado.')
+        cargar()
+      }
     } catch {
       setMensaje('Error al eliminar.')
     }
-    setTimeout(() => setMensaje(''), 3000)
+    setTimeout(() => setMensaje(''), 8000)
   }
 
   // Si no es dueño, no mostrar nada (el layout ya bloquea, esto es respaldo)

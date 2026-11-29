@@ -3,6 +3,7 @@ import { Resend } from 'resend'
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-auth'
+import { borrarAccesoSiVacio } from '@/lib/cuentas'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -248,7 +249,7 @@ export async function PATCH(request: Request) {
     if (accion === 'eliminar') {
       // Verificar que no tenga saldo pendiente
       // 1) Comisiones pendientes sin pagar
-      const { data: comisionesPend } = await supabase
+      const { data: comisionesPend, error: errComisiones } = await supabase
         .from('influencer_comisiones')
         .select('id, monto_comision')
         .eq('influencer_id', id)
@@ -257,7 +258,7 @@ export async function PATCH(request: Request) {
       const saldoPendiente = (comisionesPend ?? []).reduce((a, c) => a + (c.monto_comision ?? 0), 0)
 
       // 2) Solicitudes de pago en proceso
-      const { data: solicitudesPend } = await supabase
+      const { data: solicitudesPend, error: errSolicitudes } = await supabase
         .from('influencer_pagos')
         .select('id')
         .eq('influencer_id', id)
@@ -269,36 +270,38 @@ export async function PATCH(request: Request) {
         }, { status: 400 })
       }
 
-      // Sin saldo pendiente: borrar todo
-      // a) Borrar su código de descuento
+      // Si no se pudo revisar el saldo, no se borra nada
+      if (errComisiones || errSolicitudes) {
+        console.error('Error revisando saldo de la embajadora:', errComisiones || errSolicitudes)
+        return NextResponse.json({ error: 'No se pudo revisar el saldo. No se eliminó nada.' }, { status: 500 })
+      }
+
+      // Sin saldo pendiente: borrar todo. Si un paso falla, se detiene y se puede repetir.
+      const detener = (paso: string, error: unknown) => {
+        console.error(`Error eliminando embajadora ${id} (${paso}):`, error)
+        return NextResponse.json({ error: `No se pudo completar la eliminación (${paso}). Vuelve a intentarlo.` }, { status: 500 })
+      }
+      // a) Comisiones (todas ya están pagadas o no hay) y pagos
+      const com = await supabase.from('influencer_comisiones').delete().eq('influencer_id', id)
+      if (com.error) return detener('comisiones', com.error)
+      const pag = await supabase.from('influencer_pagos').delete().eq('influencer_id', id)
+      if (pag.error) return detener('pagos', pag.error)
+
+      // b) Su código de descuento
       if (influencer.codigo) {
-        await supabase.from('codigos_descuento').delete().eq('codigo', influencer.codigo)
+        const cod = await supabase.from('codigos_descuento').delete().eq('codigo', influencer.codigo)
+        if (cod.error) return detener('código', cod.error)
       }
 
-      // b) Borrar comisiones (todas ya están pagadas o no hay) y pagos
-      await supabase.from('influencer_comisiones').delete().eq('influencer_id', id)
-      await supabase.from('influencer_pagos').delete().eq('influencer_id', id)
+      // c) Su registro
+      const reg = await supabase.from('influencers').delete().eq('id', id)
+      if (reg.error) return detener('registro', reg.error)
 
-      // c) Borrar su cuenta de Supabase Auth (para liberar el correo)
-      const emailLimpio = influencer.email.toLowerCase().trim()
-      const { data: perfil } = await supabase
-        .from('perfiles')
-        .select('id')
-        .eq('email', emailLimpio)
-        .maybeSingle()
+      // d) Su cuenta de acceso, SOLO si no es también cliente o admin
+      const correo = String(influencer.email ?? '').trim()
+      const cuenta = correo ? await borrarAccesoSiVacio({ email: correo }) : 'no_existe'
 
-      if (perfil) {
-        try {
-          await supabase.auth.admin.deleteUser(perfil.id)
-        } catch (e) {
-          console.error('Error al borrar cuenta auth:', e)
-        }
-      }
-
-      // d) Borrar el registro del influencer
-      await supabase.from('influencers').delete().eq('id', id)
-
-      return NextResponse.json({ ok: true, eliminado: true })
+      return NextResponse.json({ ok: true, eliminado: true, cuenta })
     }
 
     // ─── MARCAR CLABE COMO REVISADA ───

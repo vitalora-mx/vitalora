@@ -3,6 +3,7 @@ import { Resend } from 'resend'
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-auth'
+import { borrarAccesoSiVacio } from '@/lib/cuentas'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -181,13 +182,17 @@ export async function DELETE(request: Request) {
     }
 
     // Verificar el rol del usuario a eliminar (no permitir borrar a otro Dueño)
-    const { data: objetivo } = await supabaseAdmin
+    const { data: objetivo, error: errObjetivo } = await supabaseAdmin
       .from('admin_usuarios')
       .select('rol')
       .eq('id', id)
       .maybeSingle()
 
-    if (objetivo?.rol === 'dueno') {
+    if (errObjetivo) return NextResponse.json({ error: 'No se pudo revisar el usuario.' }, { status: 500 })
+    // Solo admins: con el id de un cliente no se toca ninguna cuenta
+    if (!objetivo) return NextResponse.json({ error: 'Ese usuario no es admin.' }, { status: 404 })
+
+    if (objetivo.rol === 'dueno') {
       return NextResponse.json({ error: 'No se puede eliminar a un Dueño.' }, { status: 400 })
     }
 
@@ -201,16 +206,11 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'No se pudo eliminar de la lista de admins.' }, { status: 500 })
     }
 
-    // 2) Eliminar su cuenta de Supabase Auth por completo
-    //    (asi, si se reinvita, recibe una invitacion nueva desde cero)
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(id)
-    } catch (e) {
-      console.error('Error al eliminar usuario de Auth (no critico):', e)
-      // No bloqueamos: ya salio de admin_usuarios, que es lo que controla el acceso
-    }
+    // 2) Borrar su cuenta de acceso SOLO si no es también cliente (pedidos, direcciones, reseñas,
+    //    Monedero o perfil con datos). Ya salió de admin_usuarios, que es lo que controla el acceso al panel.
+    const cuenta = await borrarAccesoSiVacio({ userId: id })
 
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, cuenta })
   } catch (err) {
     console.error('Error al eliminar usuario admin:', err)
     return NextResponse.json({ error: 'Error al eliminar usuario.' }, { status: 500 })

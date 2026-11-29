@@ -7,6 +7,7 @@ import { apartadosDe, apartadoVisible } from '@/lib/rewards-apartados'
 
 // GET — Monedero Rewards del cliente de la sesión.
 // { miembro: null } si no está inscrito; si lo está: código, estado, saldo e historial.
+// ?solo=miembro responde { miembro: true | false } sin nada más (¿se muestra la pestaña en Mi cuenta?).
 // ?antesDe=<id> pide la siguiente página del historial (solo movimientos).
 export async function GET(req: NextRequest) {
   if (!REWARDS_VISIBLE) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
 
   try {
     const miembro = await miembroPorUsuario(auth.cliente.id)
+    if (req.nextUrl.searchParams.get('solo') === 'miembro') return NextResponse.json({ miembro: !!miembro })
     if (!miembro) return NextResponse.json({ miembro: null })
 
     const antesDe = Number(req.nextUrl.searchParams.get('antesDe')) || null

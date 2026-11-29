@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 
 interface Cliente {
   id: string
@@ -45,6 +46,7 @@ export default function ClientesPage() {
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [busqueda, setBusqueda] = useState('')
   const [cargando, setCargando] = useState(true)
+  const [puedeEliminar, setPuedeEliminar] = useState(false) // solo el dueño
 
   const cargar = useCallback(async () => {
     setCargando(true)
@@ -53,6 +55,7 @@ export default function ClientesPage() {
       const data = await res.json()
       setClientes(data.clientes ?? [])
       setStats(data.stats ?? null)
+      setPuedeEliminar(data.puedeEliminar === true)
     } catch { /* silencioso */ }
     finally { setCargando(false) }
   }, [])
@@ -110,6 +113,7 @@ export default function ClientesPage() {
               Tus <em style={{ fontFamily: "'Cormorant Garamond', serif", fontStyle: 'italic', color: '#C9A961' }}>clientes</em>
             </h1>
           </div>
+          {puedeEliminar && <Link href="/admin/clientes/eliminadas" style={{ fontSize: '12px', color: '#8B7530', textDecoration: 'none', fontWeight: 600 }}>Cuentas eliminadas →</Link>}
         </div>
 
         {/* ── KPIs ── */}
@@ -173,7 +177,7 @@ export default function ClientesPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead style={{ background: '#FAFAF7', borderBottom: '1px solid #E8E4DA' }}>
                 <tr>
-                  {['Cliente', 'Tipo', 'Compras', 'Valor total', 'Última compra', 'Registrada'].map((h, i) => (
+                  {['Cliente', 'Tipo', 'Compras', 'Valor total', 'Última compra', 'Registrada', ...(puedeEliminar ? [''] : [])].map((h, i) => (
                     <th key={i} style={{ textAlign: 'left', padding: '12px 16px', fontSize: '10px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6B6B6B', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
@@ -224,6 +228,11 @@ export default function ClientesPage() {
                       <td style={{ padding: '14px 16px', verticalAlign: 'middle', fontSize: '12px', color: '#6B6B6B' }}>
                         {new Date(c.created_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: '2-digit' })}
                       </td>
+                      {puedeEliminar && (
+                        <td style={{ padding: '14px 16px', verticalAlign: 'middle' }}>
+                          <Link href={`/admin/clientes/${c.id}`} style={{ fontSize: '11px', color: '#A33', textDecoration: 'none', whiteSpace: 'nowrap' }}>Revisar eliminación</Link>
+                        </td>
+                      )}
                     </tr>
                   )
                 })}

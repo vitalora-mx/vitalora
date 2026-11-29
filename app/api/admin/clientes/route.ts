@@ -82,6 +82,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       clientes,
+      puedeEliminar: adminAuth.admin.rol === 'dueno',
       stats: {
         total: totalRegistrados,
         nuevosEsteMes,

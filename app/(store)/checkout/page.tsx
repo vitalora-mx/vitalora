@@ -965,7 +965,7 @@ export default function CheckoutPage() {
             )}
             {REWARDS_VISIBLE && !usaSesion && (
               <div style={{ marginTop: '16px', padding: '14px 16px', background: '#FAF6EC', border: '1px solid #EAD9B0', borderRadius: '4px', fontSize: '12px', color: '#8A6D2B', lineHeight: 1.6, textAlign: 'center' }}>
-                ✦ ¿Tienes puntos Rewards? <Link href="/cuenta" style={{ color: '#8A6D2B', fontWeight: 600, textDecoration: 'underline' }}>Inicia sesión</Link> para usarlos.
+                ✦ ¿Eres miembro de Vitalora Rewards? <Link href="/cuenta" style={{ color: '#8A6D2B', fontWeight: 600, textDecoration: 'underline' }}>Inicia sesión</Link> para usar tus puntos.
               </div>
             )}
 
