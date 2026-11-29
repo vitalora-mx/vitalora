@@ -12,7 +12,7 @@
 // Nada aquí lanza errores hacia quien llama (pagos, reembolsos y cron no se caen).
 // ============================================================
 import { createServiceClient } from '@/lib/supabase/service'
-import { canjearPuntos, devolverCanje } from '@/lib/rewards'
+import { canjearPuntos, devolverCanje, saldoDe } from '@/lib/rewards'
 
 type PedidoPuntos = { id: number; puntos_usados?: number | null; rewards_canje_id?: number | null }
 
@@ -88,6 +88,17 @@ export async function devolverPuntosDelPedido(pedidoId: number, opciones: {
     return devolver
   } catch (e) {
     console.error(`Rewards: error devolviendo puntos del pedido ${pedidoId}:`, e)
+    return 0
+  }
+}
+
+// Saldo disponible del dueño de un canje (0 si no se encuentra o falla la consulta)
+export async function saldoDelCanje(canjeId: number | null | undefined): Promise<number> {
+  try {
+    const { miembroId } = await restanteDelCanje(canjeId)
+    return miembroId ? (await saldoDe(miembroId)).disponibles : 0
+  } catch (e) {
+    console.error(`Rewards: no se pudo leer el saldo del canje ${canjeId}:`, e)
     return 0
   }
 }

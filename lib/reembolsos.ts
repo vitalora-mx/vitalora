@@ -4,7 +4,7 @@ import { formatearNumeroPedido } from '@/lib/utils'
 import { restaurarPrimeraCompraSiAplica } from '@/lib/descuentos'
 import { ajustarComisionPorReembolso, type PiezaDevuelta } from '@/lib/comisiones'
 import { ajustarGananciaPorReembolso } from '@/lib/rewards-ganancias'
-import { devolverPuntosDelPedido, devolverPuntosPorReembolsoParcial } from '@/lib/rewards-canje'
+import { devolverPuntosDelPedido, devolverPuntosPorReembolsoParcial, saldoDelCanje } from '@/lib/rewards-canje'
 import { ESTADOS_REEMBOLSABLES, puedeCancelarse } from '@/lib/estados-pedido'
 import { WHATSAPP_URL } from '@/lib/correoPedido'
 import { devolverStockUnaVez } from '@/lib/inventario'
@@ -520,23 +520,29 @@ export async function cancelarPedido(pedidoId: number, admin: AdminQueOpera, mot
     const piezasAlInventario = await devolverStockUnaVez(pedido.id)
     await db.from('reembolsos').update({ estado: 'completado', mp_refund_id: refundId, completado_at: new Date().toISOString() }).eq('id', fila.id)
 
+    // Vitalora Rewards: los puntos apartados o usados regresan siempre (sin pago, en revisión o pagado).
+    // Va ANTES de efectosTotal (que ya no encuentra nada por devolver) para saber cuántos regresaron.
+    const puntosDevueltos = await devolverPuntosDelPedido(pedido.id, { motivo: `Pedido ${formatearNumeroPedido(pedido.id)} cancelado`, reembolsoId: fila.id })
+
     // Comisión y primera compra: solo si el pago llegó a aplicar sus efectos
     // (en 'revision_monto' o un pago que llegó a un pedido pendiente no se registró comisión
     //  ni se marcó la primera compra, así que no hay nada que revertir)
     const efectosAplicados = ['pagado', 'preparando', 'enviado', 'entregado', 'reembolso_parcial'].includes(pedido.estado)
     if (huboPago && efectosAplicados) await efectosTotal(pedido, fila.id, `Pedido ${formatearNumeroPedido(pedido.id)} cancelado`, 'cancelacion')
-    // Vitalora Rewards: los puntos apartados o usados regresan siempre (sin pago, en revisión o pagado)
-    const puntosDevueltos = await devolverPuntosDelPedido(pedido.id, { motivo: `Pedido ${formatearNumeroPedido(pedido.id)} cancelado`, reembolsoId: fila.id })
 
-    await correoCancelacionCliente(pedido, { monto: montoDevuelto, metodo, confirmado })
+    // Pagado solo con puntos: el correo dice cuántos regresaron y, si el saldo quedó a favor, que ya se pueden usar
+    const soloPuntos = pedido.metodo_pago === 'puntos'
+    const puntosUsables = soloPuntos && puntosDevueltos > 0 && (await saldoDelCanje(pedido.rewards_canje_id)) > 0
+    await correoCancelacionCliente(pedido, { monto: montoDevuelto, metodo, confirmado, puntosDevueltos, puntosUsables })
 
     const partes = [`Pedido cancelado.`]
     if (metodo === 'mercadopago') partes.push(`Se devolvieron ${mxn(montoDevuelto)} en Mercado Pago.`)
-    if (metodo === 'ninguno') partes.push(huboPago ? 'El pago ya estaba reembolsado.' : 'No había pago que devolver.')
+    if (soloPuntos) partes.push('Se pagó solo con puntos: no hay dinero que devolver.')
+    else if (metodo === 'ninguno') partes.push(huboPago ? 'El pago ya estaba reembolsado.' : 'No había pago que devolver.')
     partes.push(piezasAlInventario > 0
       ? `Se devolvieron ${piezasAlInventario} pieza(s) al inventario.`
       : 'No había stock que devolver al inventario.')
-    if (Number(pedido.puntos_usados || 0) > 0) partes.push(`Puntos Rewards regresados al cliente: ${puntosDevueltos > 0 ? puntosDevueltos : 'ya se habían regresado'}.`)
+    if (Number(pedido.puntos_usados || 0) > 0) partes.push(`Puntos Rewards regresados al cliente: ${puntosDevueltos > 0 ? puntosDevueltos : (soloPuntos ? '0 en esta cancelación; revisa el Monedero' : 'ya se habían regresado')}.`)
     return { ok: true, monto: montoDevuelto, recordatorio, mensaje: partes.join(' ') }
   } finally {
     await soltarCandado(pedido.id)
@@ -703,7 +709,7 @@ export async function correoReembolsoCliente(pedido: any, d: { monto: number; pa
     plantilla('Reembolso procesado', `Hola ${esc(pedido.nombre)},`, cuerpo, 'Monto reembolsado', d.monto))
 }
 
-export async function correoCancelacionCliente(pedido: any, d: { monto: number; metodo: 'mercadopago' | 'transferencia' | 'ninguno'; confirmado: boolean }) {
+export async function correoCancelacionCliente(pedido: any, d: { monto: number; metodo: 'mercadopago' | 'transferencia' | 'ninguno'; confirmado: boolean; puntosDevueltos?: number; puntosUsables?: boolean }) {
   const numero = formatearNumeroPedido(pedido.id)
   let cuerpo = `Tu pedido <strong>${numero}</strong> fue cancelado.`
   let etiqueta: string | undefined
@@ -715,6 +721,13 @@ export async function correoCancelacionCliente(pedido: any, d: { monto: number; 
       ? ` Te devolveremos <strong>${mxn(d.monto)}</strong> por transferencia bancaria. Si aún no nos has enviado tu CLABE, respóndenos este correo con ella.`
       : ` Si ya realizaste la transferencia, te devolveremos <strong>${mxn(d.monto)}</strong>. Respóndenos este correo con tu CLABE para hacerte el depósito.`
     etiqueta = 'Monto que se te devuelve'
+  } else if (pedido.metodo_pago === 'puntos') {
+    cuerpo += ' Este pedido se pagó con puntos Rewards, así que no hay ningún cobro que devolver.'
+    const puntos = d.puntosDevueltos ?? 0
+    if (puntos > 0) {
+      cuerpo += ` Te regresamos <strong>${puntos} ${puntos === 1 ? 'punto' : 'puntos'}</strong> a tu Monedero Rewards`
+      cuerpo += d.puntosUsables ? ` y ya ${puntos === 1 ? 'lo' : 'los'} puedes usar.` : '.'
+    }
   } else if (d.confirmado) {
     cuerpo += ' El pago de este pedido ya había sido reembolsado.'
   } else {

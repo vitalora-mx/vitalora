@@ -813,6 +813,8 @@ export default function PedidoDetallePage() {
                               : pedido.estado === 'comprobante_en_revision'
                                 ? <>El comprobante aún no está aprobado. <strong>Si te llegó la transferencia, devuelve {fmtMx(saldoPorDevolver)} desde tu banco.</strong></>
                                 : <>No hay pago que devolver.</>)
+                          : pedido.metodo_pago === 'puntos'
+                          ? <>Este pedido se pagó solo con puntos Rewards: no hay dinero que devolver. Los puntos que falten por devolver regresarán al Monedero del cliente.</>
                           : (['pagado', 'preparando', 'reembolso_parcial', 'revision_monto'].includes(pedido.estado)
                               ? <>Se devolverá en Mercado Pago <strong>todo lo que queda del pago</strong>{montoReembolsado > 0 ? ` (ya se devolvieron ${fmtMx(montoReembolsado)})` : ''}.</>
                               : <>Se caducará el enlace de pago de Mercado Pago (y una ficha OXXO pendiente, si hay).</>)}
