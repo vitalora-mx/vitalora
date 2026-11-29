@@ -69,12 +69,17 @@ export async function enviarCorreoGuia(pedidoId: number): Promise<{ ok: true } |
 </div></body></html>`
 
   try {
-    await new Resend(process.env.RESEND_API_KEY).emails.send({
+    const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: pedido.email,
       subject: `Tu pedido ${numeroPedido} ya tiene guía de envío 📦`,
       html,
     })
+    // Resend no lanza excepción cuando rechaza el correo: devuelve `error`
+    if (error) {
+      console.error('Resend rechazó el correo de guía:', error)
+      return { ok: false, error: 'No se pudo enviar el correo.' }
+    }
     return { ok: true }
   } catch (e) {
     console.error('Error al enviar correo de guía:', e)

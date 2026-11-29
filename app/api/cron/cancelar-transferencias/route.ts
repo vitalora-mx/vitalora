@@ -3,6 +3,7 @@ import { cronAutorizado } from '@/lib/cron-auth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { limpiarPendientesViejos } from '@/lib/abandonados'
 import { sincronizarPendientes } from '@/lib/rastreo'
+import { recordarEntregasPendientes } from '@/lib/recordatorio-entrega'
 import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
 import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
 
@@ -46,6 +47,16 @@ export async function GET(request: Request) {
       rastreo = { error: 'rastreo falló' }
     }
 
+    // 3b) Recordatorio al admin: pedidos con más de 10 días en "enviado" (después del rastreo, que
+    //     puede marcar entregas nuevas). Un fallo aquí no detiene lo demás.
+    let recordatorios: Awaited<ReturnType<typeof recordarEntregasPendientes>> | { error: string }
+    try {
+      recordatorios = await recordarEntregasPendientes()
+    } catch (e) {
+      console.error('Cron: recordatorio de entregas falló', e)
+      recordatorios = { error: 'recordatorio de entregas falló' }
+    }
+
     // 4a) Vitalora Rewards: liberar puntos de pedidos que ya no se van a pagar
     //     (transferencias vencidas arriba, abandonados, pagos rechazados). Respaldo.
     let puntosLiberados: number[] | { error: string }
@@ -68,6 +79,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       rastreo,
+      recordatorios,
       rewards,
       puntosLiberados,
       ok: true,

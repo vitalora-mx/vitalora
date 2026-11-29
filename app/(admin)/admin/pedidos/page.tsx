@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { formatearNumeroPedido } from '@/lib/utils'
-import { TRANSICIONES_MANUALES } from '@/lib/estados-pedido'
+import { TRANSICIONES_MANUALES, DIAS_RECORDATORIO_ENTREGA, diasDesdeEnvio, entregaAtrasada } from '@/lib/estados-pedido'
 import { linkRastreo, imprimirGuiaPedido } from '@/lib/guia-cliente'
 
 interface Pedido {
@@ -24,6 +24,8 @@ interface Pedido {
   guia_url_rastreo?: string | null
   guia_impresa_at?: string | null
   guia_impresa_por?: string | null
+  guia_entorno?: string | null
+  enviado_at?: string | null
   requiere_factura: boolean | null
   factura_estado: string | null
   created_at: string
@@ -68,12 +70,14 @@ export default function PedidosPage() {
   const [hasta, setHasta] = useState('')
   const [mostrarFechas, setMostrarFechas] = useState(false)
   const [mensaje, setMensaje] = useState('')
+  const [ahora, setAhora] = useState(0) // hora de la última carga (para las entregas pendientes)
 
   const cargar = useCallback(async () => {
     setCargando(true)
     const res = await fetch('/api/admin/pedidos')
     const data = await res.json()
     setPedidos(Array.isArray(data) ? data : [])
+    setAhora(Date.now())
     setCargando(false)
   }, [])
 
@@ -105,6 +109,9 @@ export default function PedidosPage() {
     if (err) mostrarMensaje(err)
     else cargar()
   }
+
+  // Más de 10 días en Enviado sin entrega registrada: se quedan aquí hasta que se resuelvan
+  const atrasados = pedidos.filter(p => entregaAtrasada(p, ahora))
 
   // Filtrado
   const lista = pedidos.filter(p => {
@@ -167,6 +174,20 @@ export default function PedidosPage() {
         {mensaje && (
           <div style={{ padding: '10px 16px', background: 'rgba(168,181,160,0.2)', border: '1px solid rgba(168,181,160,0.4)', borderRadius: '6px', marginBottom: '20px', fontSize: '13px', color: '#6A8A62' }}>
             {mensaje}
+          </div>
+        )}
+
+        {/* ── Entregas pendientes ── */}
+        {atrasados.length > 0 && (
+          <div style={{ padding: '12px 16px', background: '#FFF9F0', border: '1px solid #E8D5B0', borderRadius: '6px', marginBottom: '20px', fontSize: '13px', color: '#8B6914', lineHeight: 1.6 }}>
+            <strong>Revisar entrega:</strong> {atrasados.length === 1 ? 'este pedido lleva' : `estos ${atrasados.length} pedidos llevan`} más de {DIAS_RECORDATORIO_ENTREGA} días en Enviado. Revisa la paquetería y, si ya llegó, márcalo como Entregado.
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: '4px' }}>
+              {atrasados.map(p => (
+                <Link key={p.id} href={`/admin/pedidos/${p.id}`} style={{ color: '#8B6914', fontWeight: 600 }}>
+                  {formatearNumeroPedido(p.id)} · {diasDesdeEnvio(p, ahora)} días
+                </Link>
+              ))}
+            </div>
           </div>
         )}
 

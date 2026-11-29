@@ -219,12 +219,11 @@ export default function PedidoDetallePage() {
   async function guardarGuia() {
     if (!guiaInput.trim() || !paqueteriaInput || !pedido) return
     setGuardando(true)
-    // Al registrar la guía el pedido pasa a Enviado (si ya estaba enviado o entregado, se deja igual)
-    const yaEnviado = pedido.estado === 'enviado' || pedido.estado === 'entregado'
+    // El servidor pasa el pedido a Enviado si es la primera guía (pagado o preparando)
     const res = await fetch('/api/admin/pedidos', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: params.id, numero_guia: guiaInput.trim(), paqueteria: paqueteriaInput, ...(yaEnviado ? {} : { estado: 'enviado' }) }),
+      body: JSON.stringify({ id: params.id, numero_guia: guiaInput.trim(), paqueteria: paqueteriaInput }),
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
@@ -233,14 +232,18 @@ export default function PedidoDetallePage() {
       return
     }
     // Correo de envío al cliente con datos de rastreo
+    let correoEnviado = false
     try {
-      await fetch('/api/admin/pedidos/notificar-envio', {
+      const resCorreo = await fetch('/api/admin/pedidos/notificar-envio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pedidoId: params.id }),
       })
+      correoEnviado = resCorreo.ok
     } catch (e) { console.error('Error al enviar correo de envio:', e) }
-    mostrarMsg(yaEnviado ? 'Número de guía actualizado' : 'Número de guía guardado y estado → Enviado')
+    const pasoAEnviado = data.estado === 'enviado' && pedido.estado !== 'enviado'
+    mostrarMsg((pasoAEnviado ? 'Número de guía guardado y estado → Enviado' : pedido.numero_guia ? 'Número de guía actualizado' : 'Número de guía guardado')
+      + (correoEnviado ? '' : '. ⚠ El correo con la guía NO se envió: avísale al cliente.'))
     setMostrarGuiaInput(false)
     setGuiaInput('')
     setPaqueteriaInput('')

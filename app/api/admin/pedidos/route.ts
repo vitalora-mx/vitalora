@@ -32,7 +32,7 @@ export async function PUT(req: NextRequest) {
 
   const { data: actual } = await supabaseAdmin
     .from('pedidos')
-    .select('id, estado, reembolso_en_curso_desde, skydropx_shipment_id, guia_en_curso_desde')
+    .select('id, estado, numero_guia, reembolso_en_curso_desde, skydropx_shipment_id, guia_en_curso_desde')
     .eq('id', id)
     .maybeSingle()
   if (!actual) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 })
@@ -62,6 +62,10 @@ export async function PUT(req: NextRequest) {
     if (!PAQUETERIAS.includes(body.paqueteria)) return NextResponse.json({ error: 'Paquetería no válida.' }, { status: 400 })
     cambios.numero_guia = guia
     cambios.paqueteria = body.paqueteria
+    // Al registrar la guía manual por primera vez el pedido pasa a Enviado (lo decide el servidor, no
+    // el navegador). Los demás estados no cambian; corregir una guía tampoco cambia el estado.
+    delete cambios.estado
+    if (!actual.numero_guia && ['pagado', 'preparando'].includes(actual.estado)) cambios.estado = 'enviado'
   }
 
   if (Object.keys(cambios).length === 0) return NextResponse.json({ error: 'Nada que actualizar' }, { status: 400 })
@@ -83,7 +87,8 @@ export async function PUT(req: NextRequest) {
 
   // Fechas de envío y entrega (Vitalora Rewards usa entregado_at); solo si no existían
   const ahora = new Date().toISOString()
-  if (cambios.estado === 'enviado' || cambios.estado === 'entregado') {
+  const primeraGuia = !!cambios.numero_guia && !actual.numero_guia
+  if (cambios.estado === 'enviado' || cambios.estado === 'entregado' || (primeraGuia && actual.estado !== 'entregado')) {
     await supabaseAdmin.from('pedidos').update({ enviado_at: ahora }).eq('id', id).is('enviado_at', null)
   }
   if (cambios.estado === 'entregado') {
