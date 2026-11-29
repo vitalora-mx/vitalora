@@ -9,6 +9,7 @@ import { leerPedidoPendiente, guardarPedidoPendiente, borrarPedidoPendiente } fr
 import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, cuentaDelBorradorCoincide, type BorradorCheckout } from '@/lib/checkout-borrador'
 import { leerCodigoEnlace, borrarCodigoEnlace } from '@/lib/codigo-guardado'
 import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 import CajaPuntos from '@/components/store/rewards/CajaPuntos'
 import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
 
@@ -877,6 +878,7 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            <AvisoPrivacidadCorto para="compra" />
           </div>
 
           {/* Resumen */}

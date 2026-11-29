@@ -56,7 +56,7 @@ function Icono({ nombre }: { nombre: NombreIcono }) {
 const IDEAS: { t: string; d: string; icono: NombreIcono }[] = [
   { t: 'Amigas y familia', icono: 'mensajes', d: 'Mándalo por WhatsApp a tus amigas, a tu familia o a tus grupos de la oficina o la escuela.' },
   { t: 'Instagram', icono: 'camara', d: 'Comparte tus favoritos en historias y publicaciones, y deja tu código en tu bio.' },
-  { t: 'TikTok', icono: 'video', d: 'Graba tu rutina, un unboxing, una reseña o tu antes y después.' },
+  { t: 'TikTok', icono: 'video', d: 'Graba tu rutina, un unboxing o una reseña.' },
   { t: 'Facebook', icono: 'comunidad', d: 'Publícalo en tu perfil o en grupos de belleza y K-beauty.' },
   { t: 'Cuando te pregunten por tu piel', icono: 'brillo', d: 'Si alguien te pregunta qué usas, recomiéndale tu rutina y pásale tu código.' },
   { t: 'Regalos para toda ocasión', icono: 'regalo', d: 'Cuando regales skincare, compra con tu código o compártelo con quien también quiera regalar.' },
@@ -68,12 +68,14 @@ const CONDICIONES = [
   'Para mayores de 18 años con cuenta Vitalora. Un registro por persona y por número de teléfono.',
   'El 5% del código aplica solo en productos y no se combina con el descuento de primera compra ni con otros códigos. Usar un código Rewards no gasta tu descuento de primera compra.',
   'Los puntos se calculan sobre lo pagado en productos, sin contar el envío.',
+  'Los puntos quedan disponibles 15 días naturales después de que se registra la entrega.',
   'Si más de la mitad de los productos de un pedido se paga con puntos, ese pedido no genera puntos.',
   'Puedes pagar con puntos el total de tus productos; el envío, cuando aplique, se paga aparte.',
   'Puedes usar tus puntos junto con el descuento de primera compra o un cupón.',
   'Si un pedido se cancela o se reembolsa, los puntos que generó se ajustan, y los puntos usados en él regresan a tu Monedero en proporción a lo reembolsado.',
   'Los puntos no son dinero: no se cambian por efectivo ni se transfieren a otra persona.',
   'Si eliminas tu cuenta, tu Monedero se cierra y los puntos se pierden.',
+  'No está permitido hacerse pasar por Vitalora, hacer anuncios pagados con la marca, enviar spam, publicar el código en sitios de cupones ni prometer resultados médicos.',
 ]
 
 // Foto con carga diferida y dos tamaños (WebP en public/images/rewards).

@@ -1,11 +1,19 @@
 'use client'
 
+import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { soloMouse } from '@/lib/hover'
+import { useAuthStore } from '@/store/authStore'
 
+const sinCambios = () => () => {}
+
+// Invitación a crear cuenta (no es un boletín: no hay suscripción). Con sesión iniciada no se muestra.
 export default function Newsletter() {
   const isMobile = useIsMobile()
+  const user = useAuthStore(s => s.user)
+  const enNavegador = useSyncExternalStore(sinCambios, () => true, () => false)
+  if (enNavegador && user) return null
 
   return (
     <section style={{
@@ -34,7 +42,7 @@ export default function Newsletter() {
           justifyContent: 'center',
         }}>
           <span style={{ width: '28px', height: '1px', background: 'var(--gold)', display: 'block', opacity: 0.6 }} />
-          Únete al Círculo
+          Tu cuenta Vitalora
           <span style={{ width: '28px', height: '1px', background: 'var(--gold)', display: 'block', opacity: 0.6 }} />
         </div>
 
@@ -68,11 +76,11 @@ export default function Newsletter() {
         }}>
           Crea tu cuenta y obtén un{' '}
           <strong style={{ color: 'var(--black)', fontWeight: 600 }}>5% de descuento</strong>{' '}
-          en tu primera compra. Únete a nuestra comunidad y vive la experiencia Vitalora.
+          en tu primera compra. Guarda tus direcciones y consulta tus pedidos en un solo lugar.
         </p>
 
         {/* Botón Regístrate */}
-        <Link href="/cuenta" style={{
+        <Link href="/cuenta?modo=registro" style={{
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -91,7 +99,7 @@ export default function Newsletter() {
         onPointerEnter={soloMouse((e) => { (e.currentTarget as HTMLAnchorElement).style.opacity = '0.85' })}
         onPointerLeave={soloMouse((e) => { (e.currentTarget as HTMLAnchorElement).style.opacity = '1' })}
         >
-          Regístrate
+          Crear mi cuenta
           <span style={{ fontSize: '15px' }}>→</span>
         </Link>
 
@@ -109,7 +117,7 @@ export default function Newsletter() {
             <rect x="3" y="11" width="18" height="11" rx="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
-          Tu información está protegida. No enviamos spam.
+          <span>Consulta nuestro <Link href="/privacidad" style={{ color: 'inherit', textDecoration: 'underline' }}>Aviso de Privacidad</Link>.</span>
         </div>
       </div>
     </section>

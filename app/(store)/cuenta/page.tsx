@@ -9,6 +9,7 @@ import { formatearNumeroPedido } from '@/lib/utils'
 import { REWARDS_VISIBLE } from '@/lib/rewards-config'
 import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
+import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 
 interface Pedido {
   id: number; estado: string; total: number; subtotal: number; costo_envio: number
@@ -95,7 +96,12 @@ export default function CuentaPage() {
     factura_ciudad: '', factura_estado: '', factura_cp: '',
   })
 
-  useEffect(() => { setMounted(true) }, [])
+  // ?modo=registro abre "Crear cuenta" (inicio). Se lee ya montada la página: al llegar con un enlace
+  // interno, en el primer dibujo la URL todavía es la anterior.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('modo') === 'registro') setAuthMode('registro')
+    setMounted(true)
+  }, [])
   useEffect(() => { if (user) { cargarPerfil(); cargarPedidos(); cargarRegimenes(); cargarDirecciones() } }, [user?.id])
 
   useEffect(() => {
@@ -289,6 +295,7 @@ export default function CuentaPage() {
           {authMode === 'login' && <div style={{ textAlign: 'right', marginTop: '-8px', marginBottom: '16px' }}><a href="/recuperar" style={{ fontSize: '12px', color: 'var(--gold)', textDecoration: 'none' }}>¿Olvidaste tu contraseña?</a></div>}
           {authError && <p style={{ fontSize: '13px', color: '#D33', marginBottom: '12px' }}>{authError}</p>}
           <button onClick={handleAuth} disabled={authLoading} style={{ width: '100%', padding: '16px', background: authLoading ? '#888' : 'var(--black)', color: 'var(--bg-cream)', border: 'none', borderRadius: '6px', fontSize: '13px', letterSpacing: '0.15em', textTransform: 'uppercase', fontWeight: 600, cursor: authLoading ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>{authLoading ? 'Procesando...' : authMode === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta'}</button>
+          {authMode === 'registro' && <AvisoPrivacidadCorto para="cuenta" />}
           {authMode === 'registro' && <p style={{ fontSize: '12px', color: '#999', textAlign: 'center', marginTop: '16px', lineHeight: 1.6 }}>Al crear tu cuenta obtienes <strong style={{ color: 'var(--gold)' }}>5% de descuento</strong> en tu primera compra</p>}
           <div style={{ textAlign: 'center', marginTop: '24px' }}><Link href="/" style={{ fontSize: '12px', color: '#999', textDecoration: 'none' }}>← Volver a la tienda</Link></div>
         </div>

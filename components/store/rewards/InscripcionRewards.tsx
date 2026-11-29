@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useAuthStore, fetchCliente } from '@/store/authStore'
 import TarjetaCodigo from '@/components/store/rewards/TarjetaCodigo'
 import CampoContrasena from '@/components/store/CampoContrasena'
+import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 
 // Mismas opciones que COMO_SE_ENTERO en lib/rewards.ts (el servidor las vuelve a revisar).
 const OPCIONES_COMO_SE_ENTERO = ['Instagram', 'TikTok', 'Facebook', 'Recomendación de un amigo', 'Google', 'Otro']
@@ -169,6 +170,7 @@ export default function InscripcionRewards({ codigo, onInscrito, isMobile }: {
         <button type="button" onClick={entrar} disabled={enviandoCuenta} style={{ ...BOTON, opacity: enviandoCuenta ? 0.6 : 1, cursor: enviandoCuenta ? 'not-allowed' : 'pointer' }}>
           {enviandoCuenta ? 'Procesando…' : modo === 'login' ? 'Iniciar sesión y continuar' : 'Crear cuenta y continuar'}
         </button>
+        {modo === 'registro' && <AvisoPrivacidadCorto para="cuenta" />}
       </div>
     )
   }
@@ -204,7 +206,7 @@ export default function InscripcionRewards({ codigo, onInscrito, isMobile }: {
       </label>
       <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '13px', color: '#444', lineHeight: 1.6, marginBottom: '20px', cursor: 'pointer' }}>
         <input type="checkbox" checked={form.aceptaTerminos} onChange={e => setForm({ ...form, aceptaTerminos: e.target.checked })} style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: '#0E0E0E', flexShrink: 0 }} />
-        <span>Acepto los <a href="/rewards/terminos" target="_blank" style={{ color: '#C9A961', textDecoration: 'none', fontWeight: 600 }}>términos de Vitalora Rewards</a>.</span>
+        <span>Acepto los <a href="/rewards/terminos" target="_blank" style={{ color: '#C9A961', textDecoration: 'none', fontWeight: 600 }}>términos de Vitalora Rewards</a> y leí el <a href="/privacidad" target="_blank" style={{ color: '#C9A961', textDecoration: 'none', fontWeight: 600 }}>Aviso de Privacidad</a>.</span>
       </label>
       {errorForm && <p role="alert" style={{ fontSize: '13px', color: '#C33', marginBottom: '12px' }}>{errorForm}</p>}
       <button type="button" onClick={inscribirme} disabled={enviando} style={{ ...BOTON, opacity: enviando ? 0.6 : 1, cursor: enviando ? 'not-allowed' : 'pointer' }}>
