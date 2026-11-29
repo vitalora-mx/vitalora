@@ -5,7 +5,8 @@
 // ============================================================
 import { createServiceClient } from '@/lib/supabase/service'
 import type { ReglaEnvioCodigo } from '@/lib/envio'
-import { REWARDS_VISIBLE, PORCENTAJE_CODIGO, esCodigoRewards, miembroPorCodigo, descuentoCodigo } from '@/lib/rewards'
+import { leerInterruptores, MENSAJE_PAUSA } from '@/lib/rewards-interruptores'
+import { REWARDS_LANZADO, PORCENTAJE_CODIGO, esCodigoRewards, miembroPorCodigo, descuentoCodigo } from '@/lib/rewards'
 
 export const PORCENTAJE_PRIMERA_COMPRA = 5
 
@@ -20,7 +21,8 @@ export interface CodigoValido extends ReglaEnvioCodigo {
   rewardsMiembroId: number | null
 }
 
-export type ResultadoCodigo = { ok: true; datos: CodigoValido } | { ok: false; error: string }
+// pausa: códigos Rewards en pausa (lib/rewards-interruptores.ts)
+export type ResultadoCodigo = { ok: true; datos: CodigoValido } | { ok: false; error: string; pausa?: true }
 
 export async function validarCodigo(params: {
   codigo: string
@@ -108,9 +110,11 @@ export async function validarCodigo(params: {
 
 // Código Vitalora Rewards: 5% en productos, cualquiera lo puede usar (también su dueño),
 // sin límite de usos, sin mínimo, sin fechas y sin regla de envío. Solo miembros activos.
-// Con Rewards apagado (lib/rewards-config.ts) estos códigos no existen para el checkout.
+// Sin lanzar (lib/rewards-config.ts) estos códigos no existen para el checkout. En pausa se responde
+// lo mismo para cualquier código con este formato, exista o no, para no revelar cuáles son reales.
 async function validarCodigoRewards(codigo: string, subtotal: number): Promise<ResultadoCodigo> {
-  if (!REWARDS_VISIBLE || !esCodigoRewards(codigo)) return { ok: false, error: 'Código no válido' }
+  if (!REWARDS_LANZADO || !esCodigoRewards(codigo)) return { ok: false, error: 'Código no válido' }
+  if (!(await leerInterruptores()).codigos) return { ok: false, error: MENSAJE_PAUSA.codigos, pausa: true }
   let miembro
   try {
     miembro = await miembroPorCodigo(codigo)

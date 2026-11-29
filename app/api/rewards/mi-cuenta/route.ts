@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCliente } from '@/lib/cliente-auth'
-import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, historialDe } from '@/lib/rewards'
+import { REWARDS_LANZADO, miembroPorUsuario, saldoDe, historialDe } from '@/lib/rewards'
 import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
 import { abandonarPendientesConPuntosDelUsuario, vencerTransferenciasConPuntosDelUsuario } from '@/lib/abandonados'
+import { leerInterruptores } from '@/lib/rewards-interruptores'
 import { apartadosDe, apartadoVisible } from '@/lib/rewards-apartados'
 
 // GET — Monedero Rewards del cliente de la sesión.
@@ -10,7 +11,7 @@ import { apartadosDe, apartadoVisible } from '@/lib/rewards-apartados'
 // ?solo=miembro responde { miembro: true | false } sin nada más (¿se muestra la pestaña en Mi cuenta?).
 // ?antesDe=<id> pide la siguiente página del historial (solo movimientos).
 export async function GET(req: NextRequest) {
-  if (!REWARDS_VISIBLE) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
+  if (!REWARDS_LANZADO) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
 
   const auth = await requireCliente(req)
   if (!auth.ok) return auth.response
@@ -30,10 +31,11 @@ export async function GET(req: NextRequest) {
     const historial = await historialDe(miembro.id, auth.cliente.id, { antesDe })
     if (antesDe) return NextResponse.json(historial)
 
-    const [saldo, apartados] = await Promise.all([saldoDe(miembro.id), apartadosDe(auth.cliente.id)])
+    const [saldo, apartados, partes] = await Promise.all([saldoDe(miembro.id), apartadosDe(auth.cliente.id), leerInterruptores()])
     return NextResponse.json({
       miembro: { codigo: miembro.codigo, estado: miembro.estado },
       saldo,
+      partes,
       apartados: apartados.map(apartadoVisible),
       ...historial,
     })

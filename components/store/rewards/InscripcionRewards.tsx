@@ -19,10 +19,12 @@ const BOTON: React.CSSProperties = { width: '100%', padding: '16px', background:
 //  2) con cuenta, sin sesión → "Iniciar sesión" y luego el formulario
 //  3) sin cuenta → "Crear cuenta" y luego el formulario
 // `codigo`: undefined = cargando, null = no es miembro, string = ya es miembro.
-export default function InscripcionRewards({ codigo, onInscrito, isMobile }: {
+// `abiertas`: inscripciones funcionando (undefined = cargando, false = en pausa).
+export default function InscripcionRewards({ codigo, onInscrito, isMobile, abiertas }: {
   codigo: string | null | undefined
   onInscrito: (codigo: string) => void
   isMobile: boolean
+  abiertas: boolean | undefined
 }) {
   const user = useAuthStore(s => s.user)
 
@@ -126,6 +128,19 @@ export default function InscripcionRewards({ codigo, onInscrito, isMobile }: {
         <div style={{ textAlign: 'center', marginTop: '20px' }}>
           <Link href="/cuenta?tab=rewards" style={{ fontSize: '13px', color: '#C9A961', textDecoration: 'none', fontWeight: 600, letterSpacing: '0.05em' }}>Ver mi Monedero →</Link>
         </div>
+      </div>
+    )
+  }
+
+  // Inscripciones en pausa (el servidor también las rechaza); con sesión, primero se espera a saber si ya es miembro
+  if (abiertas === undefined || (user && codigo === undefined)) {
+    return <div style={{ ...caja, textAlign: 'center', color: '#888', fontSize: '14px' }}>Cargando…</div>
+  }
+  if (!abiertas) {
+    return (
+      <div style={{ ...caja, textAlign: 'center', fontSize: '14px', color: '#6B6B6B', lineHeight: 1.7 }}>
+        Las inscripciones a Vitalora Rewards están en pausa por ahora.
+        {!user && <><br />¿Ya eres miembro? <Link href="/cuenta" style={{ color: '#8B7530', fontWeight: 600 }}>Inicia sesión</Link> para ver tu Monedero.</>}
       </div>
     )
   }

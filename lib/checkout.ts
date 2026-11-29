@@ -10,9 +10,10 @@ import { obtenerCliente } from '@/lib/cliente-auth'
 import { calcularEnvio } from '@/lib/envio'
 import { articuloDeProducto, type CopiaCotizacion } from '@/lib/cotizar-envio'
 import type { ArticuloPaquete } from '@/lib/paquete'
+import { leerInterruptores, MENSAJE_PAUSA } from '@/lib/rewards-interruptores'
 import { validarCodigo, montoPrimeraCompra, puedeUsarPrimeraCompra, etiquetaDescuento } from '@/lib/descuentos'
 import { productoVisible } from '@/lib/tienda'
-import { REWARDS_VISIBLE, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
+import { REWARDS_LANZADO, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
 import { apartadosDe, esReemplazable } from '@/lib/rewards-apartados'
 
 const MAX_LINEAS = 50
@@ -230,7 +231,7 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
   const codigoBody = texto(body?.codigoDescuento, 50)
   if (codigoBody) {
     const r = await validarCodigo({ codigo: codigoBody, subtotal, email: comprador.email })
-    if (!r.ok) return error(400, `Código ${codigoBody.toUpperCase()}: ${r.error}`, { codigoInvalido: true })
+    if (!r.ok) return error(400, `Código ${codigoBody.toUpperCase()}: ${r.error}`, { codigoInvalido: true, ...(r.pausa ? { codigoPausado: true } : {}) })
     descuento = r.datos.montoDescuento
     descuentoTipo = 'codigo'
     // Un código Rewards también sustituye a la primera compra, pero NO la gasta
@@ -253,7 +254,8 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
   const puntosPedidos = body?.puntosUsar == null ? 0 : Number(body.puntosUsar)
   if (puntosPedidos !== 0) {
     if (!Number.isInteger(puntosPedidos) || puntosPedidos < 0) return error(400, 'La cantidad de puntos no es válida.')
-    if (!REWARDS_VISIBLE) return error(400, 'Los puntos Rewards no están disponibles por ahora.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
+    if (!REWARDS_LANZADO) return error(400, 'Los puntos Rewards no están disponibles por ahora.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
+    if (!(await leerInterruptores()).puntos) return error(400, MENSAJE_PAUSA.puntos, { puntosCambio: true, puntosPausados: true, maxPuntos: 0, disponibles: 0 })
     if (!userId) return error(400, 'Inicia sesión para usar tus puntos Rewards.', { puntosCambio: true, maxPuntos: 0, disponibles: 0 })
     const miembro = await miembroPorUsuario(userId)
     if (!miembro || miembro.estado !== 'activo') {

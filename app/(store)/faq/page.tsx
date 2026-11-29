@@ -7,7 +7,7 @@ import Footer from '@/components/store/Footer'
 import LoraChat from '@/components/store/LoraChat'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
-import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 
 interface FAQ {
   pregunta: string
@@ -91,7 +91,7 @@ const secciones: Seccion[] = [
       { pregunta: '¿Cómo creo una cuenta?', respuesta: 'Puedes crear tu cuenta en vitalora.com.mx/cuenta. Solo necesitas un correo electrónico y una contraseña. Al registrarte obtienes un 5% de descuento en tu primera compra.' },
       { pregunta: '¿Cómo recupero mi contraseña?', respuesta: 'En la página de inicio de sesión, haz clic en "¿Olvidaste tu contraseña?" e ingresa tu correo electrónico. Recibirás un enlace para restablecer tu contraseña.' },
       { pregunta: '¿Mis datos personales están seguros?', respuesta: 'Sí, protegemos tu información personal conforme a la Ley Federal de Protección de Datos Personales en Posesión de los Particulares. No vendemos ni compartimos tus datos con terceros para sus fines comerciales; solo los compartimos con los proveedores necesarios para operar la tienda y entregar tu pedido. Puedes consultar nuestro Aviso de Privacidad completo en vitalora.com.mx/privacidad.' },
-      { pregunta: '¿Puedo eliminar mi cuenta?', respuesta: 'Sí. Escríbenos a hola@vitalora.com.mx y, después de verificar tu identidad, la eliminamos. Borramos tu acceso, tu perfil, tus direcciones guardadas y las fotos de tus reseñas. Conservamos, sin ligarlos a una cuenta, tus pedidos y los documentos que debemos guardar por ley (los de pedidos y facturas, al menos 5 años por obligaciones fiscales), y el texto de tus reseñas como "Cliente de Vitalora", a menos que pidas borrarlo. Si tienes pedidos, pagos, reembolsos o facturas en proceso, primero deben concluir. Respondemos en un máximo de 20 días hábiles y, si procede, la eliminamos dentro de los 15 días hábiles siguientes.' + (REWARDS_VISIBLE ? ' Si tienes Monedero Rewards, se cierra y tus puntos se pierden.' : '') },
+      { pregunta: '¿Puedo eliminar mi cuenta?', respuesta: 'Sí. Escríbenos a hola@vitalora.com.mx y, después de verificar tu identidad, la eliminamos. Borramos tu acceso, tu perfil, tus direcciones guardadas y las fotos de tus reseñas. Conservamos, sin ligarlos a una cuenta, tus pedidos y los documentos que debemos guardar por ley (los de pedidos y facturas, al menos 5 años por obligaciones fiscales), y el texto de tus reseñas como "Cliente de Vitalora", a menos que pidas borrarlo. Si tienes pedidos, pagos, reembolsos o facturas en proceso, primero deben concluir. Respondemos en un máximo de 20 días hábiles y, si procede, la eliminamos dentro de los 15 días hábiles siguientes.' + (REWARDS_LANZADO ? ' Si tienes Monedero Rewards, se cierra y tus puntos se pierden.' : '') },
     ]
   },
   {
@@ -101,7 +101,8 @@ const secciones: Seccion[] = [
       { pregunta: '¿Cómo obtengo el 5% de descuento en mi primera compra?', respuesta: 'El descuento del 5% se aplica automáticamente al crear tu cuenta y realizar tu primera compra como usuario registrado. Este descuento no es acumulable con otros códigos promocionales.' + (REWARDS_VISIBLE ? ' Si usas un código Rewards en un pedido, no gastas este descuento.' : '') },
       { pregunta: '¿Puedo usar un código de descuento junto con el 5% de primera compra?', respuesta: 'No, los descuentos no son acumulables. Puedes usar el 5% de primera compra O un código promocional, el que te convenga más.' + (REWARDS_VISIBLE ? ' Los puntos de Vitalora Rewards sí se pueden usar junto con el descuento de primera compra o con un cupón.' : '') },
       { pregunta: '¿Dónde ingreso mi código de descuento?', respuesta: 'En el checkout, antes de pagar. Verás un campo para escribir tu código y el descuento se aplicará según las condiciones de ese código.' },
-      { pregunta: '¿Tienen programa de lealtad o puntos?', respuesta: REWARDS_VISIBLE ? 'Sí, se llama Vitalora Rewards. Conócelo en vitalora.com.mx/rewards.' : 'Por ahora no contamos con un programa de puntos.' },
+      // Lanzado pero oculto (freno "visible"): la pregunta no aparece, porque el programa sí existe
+      ...(REWARDS_LANZADO && !REWARDS_VISIBLE ? [] : [{ pregunta: '¿Tienen programa de lealtad o puntos?', respuesta: REWARDS_VISIBLE ? 'Sí, se llama Vitalora Rewards. Conócelo en vitalora.com.mx/rewards.' : 'Por ahora no contamos con un programa de puntos.' }]),
     ]
   },
   // Solo con Rewards encendido

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { PROGRAMA_EMBAJADORAS_ACTIVO, MENSAJE_PROGRAMA_SUSPENDIDO } from '@/lib/inscripciones'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
-import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 
 // Primera capa (rápida, sin red) para las APIs del panel:
 // si no hay cookie de sesión del admin, se rechaza de inmediato.
@@ -33,14 +33,19 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(destino, 307)
   }
 
-  // ── Vitalora Rewards apagado (lib/rewards-config.ts): no existe para nadie ──
-  if (!REWARDS_VISIBLE) {
+  // ── Vitalora Rewards sin lanzar (lib/rewards-config.ts): no existe para nadie ──
+  if (!REWARDS_LANZADO) {
     if (pathname === '/api/rewards' || pathname.startsWith('/api/rewards/')) {
       return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
     }
     if (pathname === '/rewards' || pathname.startsWith('/rewards/')) {
       return new NextResponse('No encontrado', { status: 404, headers: { 'Cache-Control': 'no-store' } })
     }
+  }
+
+  // ── Rewards lanzado con "visible" apagado: solo se oculta /rewards (los términos y las APIs siguen) ──
+  if (REWARDS_LANZADO && !REWARDS_VISIBLE && pathname === '/rewards') {
+    return new NextResponse('No encontrado', { status: 404, headers: { 'Cache-Control': 'no-store' } })
   }
 
   // ── Programa de embajadoras suspendido ──

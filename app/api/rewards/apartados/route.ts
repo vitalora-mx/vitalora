@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCliente } from '@/lib/cliente-auth'
-import { REWARDS_VISIBLE } from '@/lib/rewards'
+import { REWARDS_LANZADO } from '@/lib/rewards'
 import { permitirClave } from '@/lib/limites'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { apartadosDe, vencido } from '@/lib/rewards-apartados'
@@ -11,7 +11,7 @@ import { cerrarPedidoSinPago, pagosDelPedido, mensajeNoCerrado } from '@/lib/aba
 //  - completar: { url } para seguir con el pago de ese pedido
 //  - cancelar:  cancela el pedido sin pago y regresa los puntos al instante (sin correo)
 export async function POST(req: NextRequest) {
-  if (!REWARDS_VISIBLE) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
+  if (!REWARDS_LANZADO) return NextResponse.json({ error: 'No encontrado' }, { status: 404 })
   const auth = await requireCliente(req)
   if (!auth.ok) return auth.response
 

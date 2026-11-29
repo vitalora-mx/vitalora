@@ -3,9 +3,10 @@ import { requireCliente } from '@/lib/cliente-auth'
 import { createServiceClient } from '@/lib/supabase/service'
 import { permitirClave, hashClave } from '@/lib/limites'
 import {
-  REWARDS_VISIBLE, COMO_SE_ENTERO, type ComoSeEntero,
+  REWARDS_LANZADO, COMO_SE_ENTERO, type ComoSeEntero,
   crearMiembro, miembroPorUsuario, normalizarTelefono, saldoDe,
 } from '@/lib/rewards'
+import { leerInterruptores, MENSAJE_PAUSA } from '@/lib/rewards-interruptores'
 import { enviarBienvenidaRewards } from '@/lib/correo-rewards'
 
 const texto = (v: unknown, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
@@ -15,11 +16,13 @@ const error = (mensaje: string, status = 400) => NextResponse.json({ error: mens
 // Cuerpo: { telefono, comoSeEntero, mayorEdad: true, aceptaTerminos: true, nombre?, apellido? }
 // nombre/apellido solo se usan si faltan en perfiles (y ahí se guardan).
 export async function POST(req: NextRequest) {
-  if (!REWARDS_VISIBLE) return error('No encontrado', 404)
+  if (!REWARDS_LANZADO) return error('No encontrado', 404)
 
   const auth = await requireCliente(req)
   if (!auth.ok) return auth.response
   const { id: userId, email } = auth.cliente
+
+  if (!(await leerInterruptores()).inscripciones) return NextResponse.json({ error: MENSAJE_PAUSA.inscripciones, pausa: true }, { status: 409 })
 
   if (!(await permitirClave(`rewards-inscripcion:${hashClave(userId)}`, 5, 10))) {
     return error('Hiciste demasiados intentos. Espera un momento y vuelve a intentarlo.', 429)

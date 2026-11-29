@@ -6,7 +6,7 @@ import { useAuthStore, fetchCliente } from '@/store/authStore'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import FormularioResena from '@/components/store/producto/FormularioResena'
 import { formatearNumeroPedido } from '@/lib/utils'
-import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { REWARDS_LANZADO } from '@/lib/rewards-config'
 import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
 import EnlaceAviso from '@/components/store/EnlaceAviso'
@@ -56,14 +56,14 @@ export default function CuentaPage() {
   const [tabElegida, setTab] = useState(() => {
     const t = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
     if (t === 'pedidos') return 'pedidos'
-    if (t === 'rewards' && REWARDS_VISIBLE) return 'rewards'
+    if (t === 'rewards' && REWARDS_LANZADO) return 'rewards'
     return 'perfil'
   })
   // La pestaña Rewards solo existe para quien ya está inscrito. Sin inscripción, o mientras no se
   // sabe, Mi cuenta no muestra nada de Rewards. Se guarda de qué usuario es la respuesta.
   const [rewardsDe, setRewardsDe] = useState<{ userId: string; miembro: boolean } | null>(null)
   const rewardsListo = !!user && rewardsDe?.userId === user.id
-  const esMiembroRewards = REWARDS_VISIBLE && rewardsListo && !!rewardsDe?.miembro
+  const esMiembroRewards = REWARDS_LANZADO && rewardsListo && !!rewardsDe?.miembro
   const tab = tabElegida === 'rewards' && rewardsListo && !esMiembroRewards ? 'perfil' : tabElegida
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [resenando, setResenando] = useState<{ id: number; nombre: string } | null>(null)
@@ -107,7 +107,7 @@ export default function CuentaPage() {
 
   useEffect(() => {
     const userId = user?.id
-    if (!REWARDS_VISIBLE || !userId) return
+    if (!REWARDS_LANZADO || !userId) return
     let vigente = true
     const consultar = async (intentos: number) => {
       try {

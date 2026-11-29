@@ -19,7 +19,10 @@ const ERRORES: Record<string, { status: number; error: string }> = {
   REWARDS_QUEDARIA_NEGATIVO: { status: 409, error: 'El ajuste dejaría el saldo en negativo y no se confirmó.' },
   REWARDS_CLAVE_USADA: { status: 409, error: 'Este ajuste ya se había enviado con otros datos. Recarga la página y revisa los movimientos.' },
   REWARDS_YA_ESTABA: { status: 409, error: 'El miembro ya estaba en ese estado. Recarga la página.' },
+  REWARDS_INTERRUPTOR_CAMBIO: { status: 409, error: 'Alguien cambió este interruptor mientras tanto. Revisa el estado nuevo antes de reanudar.' },
 }
+
+const PARTES = ['inscripciones', 'codigos', 'puntos']
 
 export type Fallo = { ok: false; status: number; error: string; codigo?: string }
 
@@ -121,4 +124,38 @@ export async function cambiarEstadoMiembro(p: {
     p_miembro_id: p.miembroId, p_estado: p.estado, p_motivo: p.motivo, p_admin_id: p.adminId,
   })
   return error ? fallo(error, 'cambio de estado') : { ok: true }
+}
+
+// ── Freno de emergencia (rewards_interruptores). El rol lo revisa también la base. ──
+export async function interruptores() {
+  const db = createServiceClient()
+  const columnas = 'id, parte, accion, motivo, admin_email, created_at'
+  const { data: estado, error } = await db.from('rewards_interruptores').select('parte, pausado, evento_id')
+  if (error) throw error
+  const filas = estado ?? []
+  if (PARTES.some(p => !filas.some(f => f.parte === p))) throw new Error('Faltan interruptores')
+  const [ultimos, historial] = await Promise.all([
+    db.from('rewards_interruptores_eventos').select(columnas).in('id', filas.map(f => f.evento_id)),
+    db.from('rewards_interruptores_eventos').select(columnas).order('id', { ascending: false }).limit(20),
+  ])
+  if (ultimos.error) throw ultimos.error
+  if (historial.error) throw historial.error
+  return {
+    partes: PARTES.map(p => {
+      const f = filas.find(x => x.parte === p)!
+      return { ...f, evento: ultimos.data?.find(e => e.id === f.evento_id) ?? null }
+    }),
+    historial: historial.data ?? [],
+  }
+}
+
+export async function cambiarInterruptor(p: {
+  parte: string; pausar: boolean; motivo: string; adminId: string; eventoVisto: number | null
+}): Promise<{ ok: true } | Fallo> {
+  const { error } = await createServiceClient().rpc('rewards_cambiar_interruptor', {
+    p_parte: p.parte, p_pausar: p.pausar, p_motivo: p.motivo, p_admin_id: p.adminId, p_evento_visto: p.eventoVisto,
+  })
+  if (!error) return { ok: true }
+  const r = fallo(error, 'cambio de interruptor')
+  return r.codigo === 'REWARDS_YA_ESTABA' ? { ...r, error: `Ya estaba ${p.pausar ? 'en pausa' : 'funcionando'}.` } : r
 }

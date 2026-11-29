@@ -23,6 +23,11 @@ export function htmlMensajeLora(texto: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
+    // Títulos (## Título) → negrita, sin los #
+    .replace(/^ {0,3}#{1,6}(?:[ \t]+(.*))?$/gm, (_m, titulo) => {
+      const limpio = String(titulo ?? '').replace(/[ \t]+#+[ \t]*$/, '').replace(/\*\*/g, '').trim()
+      return limpio && `<strong>${limpio}</strong>`
+    })
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em style="color:#6B6B6B;font-size:12px;">$1</em>')
     // Sin < ni comillas: no se come etiquetas de arriba ni puede salirse del href

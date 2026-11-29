@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { fetchCliente } from '@/store/authStore'
 import TarjetaCodigo from '@/components/store/rewards/TarjetaCodigo'
+import AvisoPausa from '@/components/store/rewards/AvisoPausa'
+import { REWARDS_VISIBLE } from '@/lib/rewards-config'
 import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
 
 interface Movimiento {
@@ -13,6 +15,7 @@ interface Movimiento {
 interface DatosMonedero {
   miembro: { codigo: string; estado: 'activo' | 'suspendido' | 'eliminado' } | null
   saldo?: { disponibles: number; pendientes: number }
+  partes?: { inscripciones: boolean; codigos: boolean; puntos: boolean }
   apartados?: Apartado[]
   movimientos?: Movimiento[]
   hayMas?: boolean
@@ -77,6 +80,8 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
         </div>
       )}
 
+      <AvisoPausa partes={datos.partes} />
+
       <AvisoApartados apartados={datos.apartados ?? []} onCambio={cargar} />
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1.2fr) minmax(0,1fr)', gap: '16px' }}>
@@ -95,8 +100,8 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
         </div>
       </div>
 
-      {/* Cómo usar los puntos (el canje en el checkout llega en la Parte 5) */}
-      <div style={tarjeta}>
+      {/* Cómo usar los puntos */}
+      {datos.partes?.puntos !== false && <div style={tarjeta}>
         <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 16px' }}>¿Cómo uso mis puntos?</h2>
         <ol style={{ listStyle: 'none', padding: 0, margin: '0 0 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {[
@@ -113,7 +118,7 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
         <p style={{ fontSize: '13px', color: '#666', lineHeight: 1.7, margin: 0, padding: '12px 14px', background: '#FAF6EC', borderRadius: '8px' }}>
           <strong style={{ color: '#111' }}>1 punto = $1</strong> de descuento en productos. El envío, cuando aplica, se paga aparte. Puedes combinarlos con tu descuento de primera compra o con un cupón.
         </p>
-      </div>
+      </div>}
 
       <div style={tarjeta}>
         <h2 style={{ fontSize: '18px', fontWeight: 600, margin: '0 0 4px' }}>Historial</h2>
@@ -155,8 +160,7 @@ export default function MonederoRewards({ isMobile }: { isMobile: boolean }) {
       </div>
 
       <p style={{ fontSize: '12px', color: '#999', textAlign: 'center', lineHeight: 1.7 }}>
-        <Link href="/rewards" style={{ color: 'var(--gold)', textDecoration: 'none' }}>Cómo funciona Rewards</Link>
-        {' · '}
+        {REWARDS_VISIBLE && <><Link href="/rewards" style={{ color: 'var(--gold)', textDecoration: 'none' }}>Cómo funciona Rewards</Link>{' · '}</>}
         <Link href="/rewards/terminos" style={{ color: 'var(--gold)', textDecoration: 'none' }}>Términos</Link>
       </p>
     </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import InterruptoresRewards from '@/components/admin/InterruptoresRewards'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { ALERTAS_REWARDS, ESTADOS_MIEMBRO, entero, fechaRewards } from '@/components/admin/rewards-textos'
 
@@ -85,6 +86,8 @@ export default function RewardsAdminPage() {
           </div>
         ))}
       </div>
+
+      <InterruptoresRewards />
 
       {alertas.length > 0 && (
         <div style={{ padding: '14px 18px', background: '#FFF9F0', border: '1px solid #E8D5B0', borderRadius: '8px', marginBottom: '24px', fontSize: '13px', color: '#6B5212', lineHeight: 1.7 }}>

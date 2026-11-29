@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { REWARDS_VISIBLE } from '@/lib/rewards-config'
 import Header from '@/components/store/Header'
 import Footer from '@/components/store/Footer'
+import AvisoPausa from '@/components/store/rewards/AvisoPausa'
 import InscripcionRewards from '@/components/store/rewards/InscripcionRewards'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useAuthStore, fetchCliente } from '@/store/authStore'
@@ -138,13 +141,28 @@ function Encabezado({ eyebrow, titulo, claro = false, izquierda = false }: { eye
 }
 
 export default function RewardsPage() {
+  // Segunda capa (la primera es proxy.ts)
+  if (!REWARDS_VISIBLE) notFound()
+  return <Pagina />
+}
+
+function Pagina() {
   const isMobile = useIsMobile()
   const user = useAuthStore(s => s.user)
   const [montado, setMontado] = useState(false)
   // undefined = cargando, null = no es miembro, string = su código
   const [codigo, setCodigo] = useState<string | null | undefined>(undefined)
 
+  // Partes en pausa (freno de emergencia). undefined = cargando; si no se sabe, se toman como en pausa.
+  const [partes, setPartes] = useState<{ inscripciones: boolean; codigos: boolean; puntos: boolean } | undefined>(undefined)
+
   useEffect(() => { setMontado(true) }, [])
+  useEffect(() => {
+    fetch('/api/rewards/estado', { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json() })
+      .then(setPartes)
+      .catch(() => setPartes({ inscripciones: false, codigos: false, puntos: false }))
+  }, [])
   useEffect(() => {
     if (!user) { setCodigo(undefined); return }
     let vigente = true
@@ -220,6 +238,8 @@ export default function RewardsPage() {
 
       <Header />
 
+      <AvisoPausa partes={partes} centrado />
+
       {/* HERO */}
       <section className="rw-hero">
         <div className="rw-hero-texto">
@@ -231,10 +251,10 @@ export default function RewardsPage() {
             <p style={{ fontSize: '16px', color: '#4A4A4A', lineHeight: 1.75, margin: '0 0 30px' }}>
               Con tu código personal, quien compre obtiene 5% de descuento en productos y tú recibes 10% en puntos en tu Monedero Rewards. Cada punto vale $1 de descuento en tus próximas compras.
             </p>
-            <a href={esMiembro ? '/cuenta?tab=rewards' : '#unirme'} style={{ display: 'inline-block', background: NEGRO, color: ORO, padding: '16px 36px', borderRadius: '4px', fontSize: '13px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', textDecoration: 'none' }}>
+            {(esMiembro || partes?.inscripciones !== false) && <a href={esMiembro ? '/cuenta?tab=rewards' : '#unirme'} style={{ display: 'inline-block', background: NEGRO, color: ORO, padding: '16px 36px', borderRadius: '4px', fontSize: '13px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', textDecoration: 'none' }}>
               {esMiembro ? 'Ver mi Monedero' : 'Unirme a Rewards'}
-            </a>
-            {!esMiembro && <p className="rw-hero-nota" style={{ fontSize: '12px', marginTop: '14px' }}>Es gratis y tu código está listo al instante.</p>}
+            </a>}
+            {!esMiembro && partes?.inscripciones !== false && <p className="rw-hero-nota" style={{ fontSize: '12px', marginTop: '14px' }}>Es gratis y tu código está listo al instante.</p>}
           </div>
         </div>
         <div className="rw-hero-foto">
@@ -412,7 +432,7 @@ export default function RewardsPage() {
           </h2>
           <p style={{ fontSize: '15px', color: GRIS, lineHeight: 1.8, margin: '0 0 32px' }}>Tu código personal está a un paso.</p>
           {montado
-            ? <InscripcionRewards codigo={user ? codigo : undefined} onInscrito={setCodigo} isMobile={isMobile} />
+            ? <InscripcionRewards codigo={user ? codigo : undefined} onInscrito={setCodigo} isMobile={isMobile} abiertas={partes?.inscripciones} />
             : <div style={{ minHeight: '200px' }} />}
           <p style={{ fontSize: '12px', color: '#999', marginTop: '32px' }}>
             ¿Tienes dudas? Escríbenos a <a href="mailto:hola@vitalora.com.mx" style={{ color: ORO, textDecoration: 'none' }}>hola@vitalora.com.mx</a>

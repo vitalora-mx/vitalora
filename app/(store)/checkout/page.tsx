@@ -8,7 +8,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { leerPedidoPendiente, guardarPedidoPendiente, borrarPedidoPendiente } from '@/lib/pedido-pendiente'
 import { leerBorradorCheckout, guardarBorradorCheckout, borrarBorradorCheckout, cuentaDelBorradorCoincide, type BorradorCheckout } from '@/lib/checkout-borrador'
 import { leerCodigoEnlace, borrarCodigoEnlace } from '@/lib/codigo-guardado'
-import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 import CajaPuntos from '@/components/store/rewards/CajaPuntos'
 import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
@@ -89,13 +89,14 @@ export default function CheckoutPage() {
   const [codigoAplicado, setCodigoAplicado] = useState<{ codigo: string; tipo: string; valor: number; montoDescuento: number; descripcion: string; descuentoEnvio?: string; envioPrecioFijo?: number; ciudadRestringida?: string | null; ciudadCoincide?: boolean; esRewards?: boolean; desdeEnlace?: boolean } | null>(null)
   const [codigoError, setCodigoError] = useState('')
   // Vitalora Rewards: saldo del Monedero y puntos que el cliente quiere usar
-  const [rewards, setRewards] = useState<{ miembro: boolean; activo?: boolean; disponibles: number; reutilizables: number; apartados: Apartado[] } | null>(null)
+  const [rewards, setRewards] = useState<{ miembro: boolean; activo?: boolean; usoPausado?: boolean; disponibles: number; reutilizables: number; apartados: Apartado[] } | null>(null)
   const [puntosUsar, setPuntosUsar] = useState(0)
   const [avisoPuntos, setAvisoPuntos] = useState('')
   const [validandoCodigo, setValidandoCodigo] = useState(false)
   // Zona extendida: el servidor cotiza en Skydropx al llegar al paso 3 (/api/envio/cotizar)
   const [envioZona, setEnvioZona] = useState<{ estado: 'cargando' | 'ok' | 'sin_cobertura' | 'cp_invalido' | 'sin_verificar'; cargo: number; clave: string }>({ estado: 'cargando', cargo: 0, clave: '' })
   // Respuestas del servidor al pagar
+  const [avisoPausa, setAvisoPausa] = useState('') // Rewards en pausa: se quitó el código o los puntos
   const [avisoTotal, setAvisoTotal] = useState<{ subtotal: number; descuento: number; descuentoTipo: string | null; codigo: string | null; puntosUsados?: number; costoEnvio: number; cargoZonaExtendida?: number; total: number } | null>(null)
   const [errorPago, setErrorPago] = useState('')
   const [sesionExpirada, setSesionExpirada] = useState(false)
@@ -199,17 +200,17 @@ export default function CheckoutPage() {
   // Vitalora Rewards: saldo del Monedero (con sesión). El servidor libera antes los puntos
   // de pedidos propios que ya no se van a pagar.
   async function cargarSaldoRewards() {
-    if (!REWARDS_VISIBLE || !user) { setRewards(null); return }
+    if (!REWARDS_LANZADO || !user) { setRewards(null); return }
     try {
       const res = await fetchCliente('/api/rewards/saldo')
       const data = await res.json().catch(() => ({}))
-      setRewards(res.ok ? { miembro: !!data.miembro, activo: !!data.activo, disponibles: Number(data.disponibles || 0), reutilizables: Number(data.reutilizables || 0), apartados: data.apartados || [] } : null)
+      setRewards(res.ok ? { miembro: !!data.miembro, activo: !!data.activo, usoPausado: !!data.usoPausado, disponibles: Number(data.disponibles || 0), reutilizables: Number(data.reutilizables || 0), apartados: data.apartados || [] } : null)
     } catch { setRewards(null) }
   }
   useEffect(() => { if (mounted) cargarSaldoRewards() }, [mounted, user?.id])
   // Al volver de Mercado Pago (atrás, otra pestaña o app): los puntos apartados se muestran al momento
   useEffect(() => {
-    if (!REWARDS_VISIBLE || !mounted || !user) return
+    if (!REWARDS_LANZADO || !mounted || !user) return
     const alVolver = () => { if (document.visibilityState === 'visible') cargarSaldoRewards() }
     window.addEventListener('pageshow', alVolver)
     document.addEventListener('visibilitychange', alVolver)
@@ -318,9 +319,10 @@ export default function CheckoutPage() {
     setValidandoCodigo(false)
   }
 
-  function quitarCodigo() {
+  // porPausa: el código del enlace se conserva para cuando se reanude
+  function quitarCodigo(porPausa = false) {
     // Si el cliente quita el código que llegó por enlace, ya no se vuelve a aplicar solo
-    if (codigoAplicado && leerCodigoEnlace() === codigoAplicado.codigo) borrarCodigoEnlace()
+    if (!porPausa && codigoAplicado && leerCodigoEnlace() === codigoAplicado.codigo) borrarCodigoEnlace()
     setCodigoAplicado(null); setCodigoInput('')
     // Restaurar descuento primera compra si aplica
     if (isLoggedIn() && user) {
@@ -356,7 +358,7 @@ export default function CheckoutPage() {
   const logueado = isLoggedIn()
   // Vitalora Rewards: hasta el total de los productos después del descuento (nunca el envío)
   const usaSesion = logueado && !compraComoInvitado
-  const puedeUsarPuntos = REWARDS_VISIBLE && usaSesion && !!rewards?.miembro && !!rewards?.activo && (rewards.disponibles + rewards.reutilizables) > 0
+  const puedeUsarPuntos = REWARDS_LANZADO && usaSesion && !!rewards?.miembro && !!rewards?.activo && !rewards.usoPausado && (rewards.disponibles + rewards.reutilizables) > 0
   const maxPuntos = puedeUsarPuntos ? Math.max(0, Math.min(Math.floor(rewards!.disponibles + rewards!.reutilizables), Math.floor(subtotal - montoDescuento))) : 0
   const puntosAplicados = Math.min(puntosUsar, maxPuntos)
   const totalFinal = subtotal - montoDescuento - puntosAplicados + costoEnvio + cargoZona
@@ -381,6 +383,7 @@ export default function CheckoutPage() {
   async function handlePagar(opciones: { sinToken?: boolean; totalEsperado?: number } = {}) {
     setEnviando(true)
     setErrorPago('')
+    setAvisoPausa('')
     setSesionExpirada(false)
 
     // La sesión va en una cookie httpOnly; conSesion indica si se compra con la cuenta
@@ -420,8 +423,17 @@ export default function CheckoutPage() {
       // Vitalora Rewards: el saldo cambió (o no se pudieron apartar los puntos)
       if (data.puntosCambio) {
         setAvisoPuntos(data.error || 'Tu saldo de puntos cambió.')
+        if (data.puntosPausados) setAvisoPausa('El uso de puntos está en pausa por ahora. Los quitamos de tu pedido y siguen en tu Monedero: revisa el total y vuelve a intentarlo.')
         if (typeof data.maxPuntos === 'number') setPuntosUsar(p => Math.min(p, data.maxPuntos))
         await cargarSaldoRewards()
+        setEnviando(false)
+        return
+      }
+      // Códigos Rewards en pausa: se quita el código y el cliente ve el total nuevo antes de pagar
+      if (data.codigoPausado) {
+        quitarCodigo(true)
+        setAvisoTotal(null)
+        setAvisoPausa('Los códigos Rewards están en pausa por ahora. Quitamos el código de tu pedido: revisa el total y vuelve a intentarlo.')
         setEnviando(false)
         return
       }
@@ -712,7 +724,7 @@ export default function CheckoutPage() {
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                         <div style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '20px', fontWeight: 600, color: '#3A5A3A' }}>-${codigoAplicado.montoDescuento.toLocaleString()}</div>
-                        <button onClick={quitarCodigo} style={{ background: 'none', border: 'none', fontSize: '14px', color: '#A33', cursor: 'pointer' }}>✕</button>
+                        <button onClick={() => quitarCodigo()} style={{ background: 'none', border: 'none', fontSize: '14px', color: '#A33', cursor: 'pointer' }}>✕</button>
                       </div>
                     </div>
                   </div>
@@ -861,6 +873,12 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
+                {avisoPausa && (
+                  <div role="status" style={{ padding: '12px 16px', background: '#FFF7E6', border: '1px solid #F0D9A0', borderRadius: '4px', marginBottom: '16px', fontSize: '13px', color: '#7A5A10', lineHeight: 1.6 }}>
+                    {avisoPausa}
+                  </div>
+                )}
+
                 {errorPago && (
                   <div style={{ padding: '12px 16px', background: '#FFF5F5', border: '1px solid #E8B4B4', borderRadius: '4px', marginBottom: '16px', fontSize: '13px', color: '#A33', lineHeight: 1.6 }}>
                     {errorPago}
@@ -943,7 +961,7 @@ export default function CheckoutPage() {
                     <span style={{ fontSize: '12px', color: '#3A8A3A' }}>✓</span>
                     {codigoAplicado.esRewards && <span style={{ fontSize: '11px', color: '#8A6D2B', fontWeight: 600 }}>✦ Rewards</span>}
                   </div>
-                  <button onClick={quitarCodigo} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#A33', cursor: 'pointer', fontFamily: 'inherit' }}>Quitar</button>
+                  <button onClick={() => quitarCodigo()} style={{ background: 'none', border: 'none', fontSize: '12px', color: '#A33', cursor: 'pointer', fontFamily: 'inherit' }}>Quitar</button>
                 </div>
               ) : (
                 <div>
@@ -958,8 +976,13 @@ export default function CheckoutPage() {
             </div>
 
             {/* Vitalora Rewards: usar puntos (con sesión) o aviso para iniciar sesión */}
-            {REWARDS_VISIBLE && usaSesion && rewards?.miembro && (
+            {REWARDS_LANZADO && usaSesion && rewards?.miembro && (
               <div style={{ marginTop: '16px' }}><AvisoApartados apartados={rewards.apartados} onCambio={cargarSaldoRewards} /></div>
+            )}
+            {REWARDS_LANZADO && usaSesion && rewards?.miembro && rewards.usoPausado && (rewards.disponibles + rewards.reutilizables > 0 || avisoPuntos) && (
+              <div role="status" style={{ marginTop: '16px', padding: '14px 16px', background: '#FFF7E6', border: '1px solid #F0D9A0', borderRadius: '4px', fontSize: '12px', color: '#7A5A10', lineHeight: 1.6 }}>
+                El uso de puntos está en pausa por ahora. Tus puntos siguen en tu Monedero.
+              </div>
             )}
             {puedeUsarPuntos && (
               <CajaPuntos disponibles={rewards!.disponibles} reutilizables={rewards!.reutilizables} maximo={maxPuntos} aplicados={puntosAplicados} aviso={avisoPuntos}

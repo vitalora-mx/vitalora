@@ -5,6 +5,7 @@ import { permitirIp } from '@/lib/limites'
 import { origenValido } from '@/lib/cliente-auth'
 import { SUPLEMENTOS_ACTIVO, productoVisible } from '@/lib/tienda'
 import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { leerInterruptores } from '@/lib/rewards-interruptores'
 import { textoLoraRewards } from '@/lib/lora-rewards'
 
 const anthropic = new Anthropic({
@@ -182,14 +183,15 @@ async function obtenerPersonalidad(): Promise<string> {
 }
 
 // Arma el system prompt final: personalidad (editable) + catalogo (dinamico)
-const SISTEMA = (personalidad: string, catalogo: string) => `${personalidad}
+// rewards: texto de Vitalora Rewards ('' si está apagado u oculto)
+const SISTEMA = (personalidad: string, catalogo: string, rewards: string) => `${personalidad}
 
 CATÁLOGO ACTUAL DE VITALORA (productos reales, ordenados de mayor a menor inventario):
 ${catalogo}
 ${SUPLEMENTOS_ACTIVO ? '' : `
 AVISO TEMPORAL: por ahora Vitalora solo vende cosméticos. Si el cliente pregunta por suplementos, vitaminas o productos de bienestar para tomar, dile con amabilidad que no están disponibles temporalmente y ofrécele ayuda con su rutina de cuidado de la piel. No recomiendes suplementos aunque se mencionen arriba.
-`}${REWARDS_VISIBLE ? `
-${textoLoraRewards()}
+`}${rewards ? `
+${rewards}
 ` : ''}
 Recuerda: eres la cara de Vitalora, representa la marca con calidez y profesionalismo. El catálogo de arriba es tu única fuente de verdad sobre qué productos existen.`
 
@@ -229,11 +231,12 @@ export async function POST(request: Request) {
 
     const catalogo = await obtenerCatalogo()
     const personalidad = await obtenerPersonalidad()
+    const rewards = REWARDS_VISIBLE ? textoLoraRewards(await leerInterruptores()) : ''
 
     const response = await anthropic.messages.create({
       model: 'claude-haiku-4-5',
       max_tokens: 1024,
-      system: SISTEMA(personalidad, catalogo),
+      system: SISTEMA(personalidad, catalogo, rewards),
       messages: historial,
     })
 

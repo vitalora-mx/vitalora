@@ -11,7 +11,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 
 // Interruptor del programa (vive en lib/rewards-config.ts para que el navegador lo pueda leer).
-export { REWARDS_ACTIVO, REWARDS_VISIBLE, DIAS_ACREDITACION } from '@/lib/rewards-config'
+export { REWARDS_ACTIVO, REWARDS_LANZADO, REWARDS_VISIBLE, DIAS_ACREDITACION } from '@/lib/rewards-config'
 import { DIAS_ACREDITACION } from '@/lib/rewards-config'
 
 // Reglas del programa (un solo lugar).

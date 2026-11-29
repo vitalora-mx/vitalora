@@ -13,7 +13,8 @@ export async function POST(req: NextRequest) {
   }
 
   const resultado = await validarCodigo({ codigo, subtotal, email })
-  if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: 400 })
+  // En pausa (409) el checkout conserva el código que llegó por enlace; inválido (400) lo olvida
+  if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.pausa ? 409 : 400 })
   const d = resultado.datos
 
   return NextResponse.json({
