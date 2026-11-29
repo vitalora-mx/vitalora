@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import EnlaceAviso from '@/components/store/EnlaceAviso'
+import { htmlMensajeLora } from '@/lib/lora-html'
 import { soloMouse } from '@/lib/hover'
 
 type Message = {
@@ -191,16 +192,7 @@ export default function LoraChat() {
                   {/* Renderizar links, negritas y cursivas en las respuestas de Lora */}
                   {msg.role === 'lora' ? (
                     <span dangerouslySetInnerHTML={{
-                      __html: msg.content
-                        .replace(/&/g, '&amp;')
-                        .replace(/</g, '&lt;')
-                        .replace(/>/g, '&gt;')
-                        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-                        .replace(/(?<!_)_(?!_)(.+?)(?<!_)_(?!_)/g, '<em style="color:#6B6B6B;font-size:12px;">$1</em>')
-                        .replace(
-                          /(https?:\/\/vitalora\.com\.mx\/[^\s]+)/g,
-                          '<a href="$1" target="_blank" style="color:#C9A961;text-decoration:underline;font-weight:500;">Ver producto →</a>'
-                        )
+                      __html: htmlMensajeLora(msg.content),
                     }} />
                   ) : msg.content}
                 </div>

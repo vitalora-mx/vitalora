@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server'
 import { permitirIp } from '@/lib/limites'
 import { origenValido } from '@/lib/cliente-auth'
 import { SUPLEMENTOS_ACTIVO, productoVisible } from '@/lib/tienda'
+import { REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { textoLoraRewards } from '@/lib/lora-rewards'
 
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -186,7 +188,9 @@ CATÁLOGO ACTUAL DE VITALORA (productos reales, ordenados de mayor a menor inven
 ${catalogo}
 ${SUPLEMENTOS_ACTIVO ? '' : `
 AVISO TEMPORAL: por ahora Vitalora solo vende cosméticos. Si el cliente pregunta por suplementos, vitaminas o productos de bienestar para tomar, dile con amabilidad que no están disponibles temporalmente y ofrécele ayuda con su rutina de cuidado de la piel. No recomiendes suplementos aunque se mencionen arriba.
-`}
+`}${REWARDS_VISIBLE ? `
+${textoLoraRewards()}
+` : ''}
 Recuerda: eres la cara de Vitalora, representa la marca con calidez y profesionalismo. El catálogo de arriba es tu única fuente de verdad sobre qué productos existen.`
 
 export async function POST(request: Request) {
