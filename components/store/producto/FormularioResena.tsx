@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { miniaturaResena } from '@/lib/imagenes'
 import { reducirSiEsMuyPesada } from '@/lib/reducir-imagen-cliente'
+import EnlaceAviso from '@/components/store/EnlaceAviso'
 import { soloMouse } from '@/lib/hover'
 
 interface Props {
@@ -150,6 +151,7 @@ export default function FormularioResena({ productoId, productoNombre, onCerrar,
         <p style={{ fontSize: '11px', color: 'var(--text-muted)', textAlign: 'center', marginTop: '12px' }}>
           Tu reseña será revisada antes de publicarse.
         </p>
+        <EnlaceAviso estilo={{ margin: '4px 0 0', fontSize: '11px' }} />
       </div>
     </div>
   )

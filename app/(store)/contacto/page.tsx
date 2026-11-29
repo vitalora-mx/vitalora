@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Header from '@/components/store/Header'
 import Footer from '@/components/store/Footer'
 import LoraChat from '@/components/store/LoraChat'
+import EnlaceAviso from '@/components/store/EnlaceAviso'
 import { useIsMobile } from '@/hooks/useIsMobile'
 
 export default function ContactoPage() {
@@ -158,6 +159,7 @@ export default function ContactoPage() {
             }}>
               {enviando ? 'Enviando...' : 'Enviar mensaje'}
             </button>
+            <EnlaceAviso />
           </form>
         )}
       </div>

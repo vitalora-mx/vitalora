@@ -9,6 +9,7 @@ import { formatearNumeroPedido } from '@/lib/utils'
 import { REWARDS_VISIBLE } from '@/lib/rewards-config'
 import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
+import EnlaceAviso from '@/components/store/EnlaceAviso'
 import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 
 interface Pedido {
@@ -571,6 +572,7 @@ export default function CuentaPage() {
                   <div style={{ marginBottom: '20px' }}><label style={L}>Mensaje * <span style={{ color: '#D33', fontWeight: 400 }}>(obligatorio)</span></label><textarea value={ayudaForm.mensaje} onChange={e => setAyudaForm({ ...ayudaForm, mensaje: e.target.value })} rows={5} placeholder="Describe tu duda o problema..." style={{ ...S, resize: 'vertical' }} /></div>
                   {ayudaError && <p style={{ fontSize: '13px', color: '#D33', marginBottom: '12px' }}>{ayudaError}</p>}
                   <button onClick={enviarAyuda} disabled={ayudaEnviando} style={{ width: '100%', padding: '14px', background: ayudaEnviando ? '#888' : '#111', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: ayudaEnviando ? 'not-allowed' : 'pointer', fontFamily: 'inherit' }}>{ayudaEnviando ? 'Enviando...' : 'Enviar mensaje'}</button>
+                  <EnlaceAviso />
                 </>
               )}
             </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import EnlaceAviso from '@/components/store/EnlaceAviso'
 import { soloMouse } from '@/lib/hover'
 
 type Message = {
@@ -260,6 +261,7 @@ export default function LoraChat() {
                 <p style={{ fontSize: '10px', color: 'var(--text-muted, #A8A8A8)', textAlign: 'center', marginBottom: '10px' }}>
                   Lora es tu asesora de bienestar. No sustituye consejo médico.
                 </p>
+                <EnlaceAviso estilo={{ margin: '-6px 0 10px', fontSize: '10px' }} />
                 <form onSubmit={handleSubmit} style={{ display: 'flex', gap: '8px', alignItems: 'center', border: '1px solid var(--line, #E8E4DA)', padding: '4px 4px 4px 16px', borderRadius: '100px' }}>
                   <input
                     maxLength={1000}
