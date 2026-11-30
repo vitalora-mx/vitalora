@@ -27,7 +27,7 @@ function normalizarCiudadCheckout(txt: string): string {
 }
 
 export default function CheckoutPage() {
-  const { items, total } = useCartStore()
+  const { items, total, vaciarCarrito } = useCartStore()
   const { user, isLoggedIn, cerrarSesion } = useAuthStore()
   const isMobile = useIsMobile()
   const [intentoPaso1, setIntentoPaso1] = useState(false)
@@ -100,6 +100,8 @@ export default function CheckoutPage() {
   const [avisoTotal, setAvisoTotal] = useState<{ subtotal: number; descuento: number; descuentoTipo: string | null; codigo: string | null; puntosUsados?: number; costoEnvio: number; cargoZonaExtendida?: number; total: number } | null>(null)
   const [errorPago, setErrorPago] = useState('')
   const [sesionExpirada, setSesionExpirada] = useState(false)
+  // Transferencia creada: el carrito ya se vació y se está abriendo la página del pedido
+  const [enlaceTransferencia, setEnlaceTransferencia] = useState('')
   const [compraComoInvitado, setCompraComoInvitado] = useState(false)
 
   const [form, setForm] = useState({
@@ -459,7 +461,11 @@ export default function CheckoutPage() {
       if (esTransferencia && data.pedidoId) {
         borrarPedidoPendiente()
         borrarBorradorCheckout() // compra creada: ya no se necesita el avance guardado
-        irA('/transferencia/' + data.pedidoId + '?t=' + encodeURIComponent(data.token || ''))
+        const enlace = '/transferencia/' + data.pedidoId + '?t=' + encodeURIComponent(data.token || '')
+        // El pedido ya existe: se vacía el carrito para no crearlo dos veces (si vuelve, ve el enlace a su pedido)
+        setEnlaceTransferencia(enlace)
+        vaciarCarrito()
+        irA(enlace)
         return
       }
       if (!esTransferencia && data.init_point) {
@@ -493,6 +499,18 @@ export default function CheckoutPage() {
 
   const inputStyle = { width: '100%', padding: '12px 16px', border: '1px solid var(--line)', borderRadius: '2px', fontSize: '14px', color: 'var(--text)', fontFamily: 'inherit', outline: 'none', background: 'white', boxSizing: 'border-box' as const }
   const labelStyle = { display: 'block', fontSize: '11px', letterSpacing: '0.2em', textTransform: 'uppercase' as const, color: 'var(--text-muted)', marginBottom: '8px' }
+
+  if (items.length === 0 && enlaceTransferencia) {
+    return (
+      <main style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-cream)', padding: '20px' }}>
+        <div role="status" style={{ textAlign: 'center' }}>
+          <div style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '48px', color: 'var(--gold)', marginBottom: '16px' }}>✦</div>
+          <h1 style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '32px', marginBottom: '16px' }}>Tu pedido está creado</h1>
+          <a href={enlaceTransferencia} style={{ display: 'inline-block', padding: '14px 32px', background: 'var(--black)', color: 'var(--bg-cream)', textDecoration: 'none', fontSize: '12px', letterSpacing: '0.2em', textTransform: 'uppercase' }}>Ver datos para transferir</a>
+        </div>
+      </main>
+    )
+  }
 
   if (items.length === 0) {
     return (
