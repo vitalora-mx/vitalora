@@ -11,8 +11,13 @@ const CarritoDrawer = dynamic(() => import('@/components/store/CarritoDrawer'), 
 
 const SAGE = '#A8B5A0'
 
+// Celular: áreas táctiles de 44 px
+const TACTIL = { width: '44px', height: '44px', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' } as const
+const ENLACE_MENU = { display: 'flex', alignItems: 'center', gap: '10px', minHeight: '48px', color: '#E8E4DA', textDecoration: 'none', fontSize: '14px', letterSpacing: '0.1em', textTransform: 'uppercase', borderBottom: '1px solid rgba(168,181,160,0.15)' } as const
+
 export default function RitualHeader() {
   const [mounted, setMounted] = useState(false)
+  const [menuAbierto, setMenuAbierto] = useState(false)
   const isMobile = useIsMobile()
   const { totalItems, abrirCarrito } = useCartStore()
 
@@ -21,25 +26,39 @@ export default function RitualHeader() {
   return (
     <>
       {/* Barra superior */}
-      <div style={{ background: '#0E0E0E', borderBottom: '1px solid rgba(168,181,160,0.15)', padding: '10px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', letterSpacing: '0.08em', color: '#B4B2A9' }}>
-        <span>✦ Aprende a usar tus productos con nuestros videos</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
-          <span style={{ cursor: 'pointer', color: SAGE, letterSpacing: '0.1em' }} onClick={() => document.getElementById('loraFab')?.click()}>
-            ✦ Chatea con <strong>Lora</strong> y descubre tu rutina ideal
-          </span>
+      {isMobile ? (
+        <button type="button" onClick={() => document.getElementById('loraFab')?.click()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '44px', padding: '0 16px', background: '#0E0E0E', border: 'none', borderBottom: '1px solid rgba(168,181,160,0.15)', cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px', letterSpacing: '0.1em', color: SAGE, whiteSpace: 'nowrap' }}>
+          <span>✦ Chatea con <strong>Lora</strong></span>
+        </button>
+      ) : (
+        <div style={{ background: '#0E0E0E', borderBottom: '1px solid rgba(168,181,160,0.15)', padding: '10px 40px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', letterSpacing: '0.08em', color: '#B4B2A9' }}>
+          <span>✦ Aprende a usar tus productos con nuestros videos</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '24px' }}>
+            <span style={{ cursor: 'pointer', color: SAGE, letterSpacing: '0.1em' }} onClick={() => document.getElementById('loraFab')?.click()}>
+              ✦ Chatea con <strong>Lora</strong> y descubre tu rutina ideal
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Header principal */}
       <header style={{ background: '#0E0E0E', borderBottom: '1px solid rgba(168,181,160,0.15)', position: 'sticky', top: 0, zIndex: 100, boxShadow: '0 2px 20px rgba(0,0,0,0.3)' }}>
-        <div style={{ maxWidth: '1400px', margin: '0 auto', padding: isMobile ? '16px 20px' : '16px 40px', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: isMobile ? '12px' : '40px' }}>
+        <div style={{ maxWidth: '1400px', margin: '0 auto', padding: isMobile ? '8px' : '16px 40px', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: isMobile ? '0' : '40px' }}>
 
-          {/* Nav izquierda */}
-          <nav style={{ display: isMobile ? 'none' : 'flex', gap: '32px', alignItems: 'center' }}>
-            <Link href="/cosmeticos" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#E8E4DA', textDecoration: 'none' }}>Cosméticos</Link>
-            {SUPLEMENTOS_ACTIVO && <Link href="/suplementos" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#E8E4DA', textDecoration: 'none' }}>Suplementos</Link>}
-            <Link href="/ritual" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: SAGE, textDecoration: 'none', fontWeight: 500 }}>Ritual</Link>
-          </nav>
+          {/* Izquierda: menú ☰ (celular) o nav (computadora) */}
+          {isMobile ? (
+            <button type="button" onClick={() => setMenuAbierto(!menuAbierto)} aria-label="Menú" aria-expanded={menuAbierto} style={{ ...TACTIL, background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                {menuAbierto ? <path d="M18 6 6 18M6 6l12 12"/> : <><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></>}
+              </svg>
+            </button>
+          ) : (
+            <nav style={{ display: 'flex', gap: '32px', alignItems: 'center' }}>
+              <Link href="/cosmeticos" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#E8E4DA', textDecoration: 'none' }}>Cosméticos</Link>
+              {SUPLEMENTOS_ACTIVO && <Link href="/suplementos" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#E8E4DA', textDecoration: 'none' }}>Suplementos</Link>}
+              <Link href="/ritual" style={{ fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: SAGE, textDecoration: 'none', fontWeight: 500 }}>Ritual</Link>
+            </nav>
+          )}
 
           {/* Logo */}
           <Link href="/" style={{ textDecoration: 'none' }}>
@@ -48,14 +67,14 @@ export default function RitualHeader() {
           </Link>
 
           {/* Iconos derecha */}
-          <div style={{ display: 'flex', gap: '16px', alignItems: 'center', justifyContent: 'flex-end' }}>
-            <Link href="/cuenta" style={{ color: '#E8E4DA', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Mi cuenta">
+          <div style={{ display: 'flex', gap: isMobile ? '0' : '16px', alignItems: 'center', justifyContent: 'flex-end' }}>
+            <Link href="/cuenta" style={isMobile ? { ...TACTIL, color: '#E8E4DA' } : { color: '#E8E4DA', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Mi cuenta">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             </Link>
-            <button onClick={abrirCarrito} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA', padding: '4px', position: 'relative' }}>
+            <button onClick={abrirCarrito} aria-label="Carrito" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA', position: 'relative', ...(isMobile ? TACTIL : { padding: '4px' }) }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
               {mounted && totalItems() > 0 && (
-                <span style={{ position: 'absolute', top: '-4px', right: '-8px', background: SAGE, color: '#0E0E0E', fontSize: '10px', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                <span style={{ position: 'absolute', top: isMobile ? '2px' : '-4px', right: isMobile ? '0' : '-8px', background: SAGE, color: '#0E0E0E', fontSize: '10px', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
                   {totalItems()}
                 </span>
               )}
@@ -63,6 +82,19 @@ export default function RitualHeader() {
           </div>
 
         </div>
+
+        {/* Menú desplegable (celular) */}
+        {isMobile && menuAbierto && (
+          <nav style={{ borderTop: '1px solid rgba(168,181,160,0.15)', padding: '4px 20px 12px', display: 'flex', flexDirection: 'column' }}>
+            <Link href="/cosmeticos" onClick={() => setMenuAbierto(false)} style={ENLACE_MENU}>Cosméticos</Link>
+            {SUPLEMENTOS_ACTIVO && <Link href="/suplementos" onClick={() => setMenuAbierto(false)} style={ENLACE_MENU}>Suplementos</Link>}
+            <Link href="/ritual" onClick={() => setMenuAbierto(false)} style={{ ...ENLACE_MENU, color: SAGE, fontWeight: 500 }}>Ritual</Link>
+            <Link href="/cuenta" onClick={() => setMenuAbierto(false)} style={{ ...ENLACE_MENU, borderBottom: 'none' }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Mi cuenta
+            </Link>
+          </nav>
+        )}
       </header>
 
       <CarritoDrawer />
