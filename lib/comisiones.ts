@@ -60,7 +60,7 @@ export async function registrarComisionVenta(pedido: {
 
   // Candado de exclusión mutua: con código de embajadora se pierde la primera compra
   if (pedido.user_id) {
-    await db.from('perfiles').update({ primera_compra_usada: true }).eq('id', pedido.user_id)
+    await db.from('perfiles').update({ primera_compra_usada: true, primera_compra_pedido_id: null }).eq('id', pedido.user_id)
   }
 
   const { data: existente } = await db

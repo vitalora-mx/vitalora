@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/checkout'
 import { permitirIp } from '@/lib/limites'
 import { huellaPedido, revisarPedidoPrevio, abandonarPedido, prepararPuntos } from '@/lib/abandonados'
+import { tomarPrimeraCompra, PRIMERA_COMPRA_CAMBIO } from '@/lib/primera-compra-checkout'
 import { apartarPuntos } from '@/lib/rewards-canje'
 import { efectosPagoAprobado } from '@/lib/pedido-pagado'
 
@@ -56,6 +57,12 @@ export async function POST(req: NextRequest) {
     if (!apartado.ok) {
       await abandonarPedido(pedido.id)
       return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
+    }
+
+    // 4b. Primera compra: apartarla para este pedido (si ya es de otro, el pedido no sigue)
+    if (!(await tomarPrimeraCompra(p, pedido.id))) {
+      await abandonarPedido(pedido.id)
+      return NextResponse.json(PRIMERA_COMPRA_CAMBIO, { status: 409 })
     }
 
     // 5. Pagado (atómico) y efectos de un pago aprobado

@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/service'
 import type { PedidoCalculado } from '@/lib/checkout'
 import { caducarPreferenciaMP } from '@/lib/reembolsos'
 import { liberarPuntosSinPago } from '@/lib/rewards-canje'
+import { liberarPrimeraCompra } from '@/lib/primera-compra'
 import { apartadosDe, esReemplazable, vencido } from '@/lib/rewards-apartados'
 import { formatearNumeroPedido } from '@/lib/utils'
 
@@ -60,6 +61,7 @@ export async function abandonarPedido(pedidoId: number): Promise<boolean> {
   if (pedido.mp_preference_id) await caducarPreferenciaMP(pedido.mp_preference_id)
   // Vitalora Rewards: los puntos apartados regresan al Monedero
   if (Number(pedido.puntos_usados || 0) > 0) await liberarPuntosSinPago(pedido.id, 'Pedido abandonado: puntos liberados')
+  await liberarPrimeraCompra(pedido.id)
   return true
 }
 
@@ -78,7 +80,7 @@ export async function revisarPedidoPrevio(
 
   const { data: pedido } = await createServiceClient()
     .from('pedidos')
-    .select('id, estado, metodo_pago, acceso_token, huella, mp_init_point, mp_payment_id, puntos_usados')
+    .select('id, estado, metodo_pago, acceso_token, huella, mp_init_point, mp_payment_id, puntos_usados, descuento_tipo')
     .eq('id', id)
     .maybeSingle()
   if (!pedido || !pedido.acceso_token || !mismoToken(pedido.acceso_token, token)) return null
@@ -87,8 +89,8 @@ export async function revisarPedidoPrevio(
   if (destino === 'mercadopago' && pedido.huella === huella && pedido.mp_init_point) {
     return { reutilizar: { id: pedido.id, initPoint: pedido.mp_init_point, token } }
   }
-  // Con puntos apartados, antes de abandonarlo se pregunta a Mercado Pago si hay un pago
-  if (Number(pedido.puntos_usados || 0) > 0) await cerrarPedidoSinPago(pedido.id, 'abandonado')
+  // Con puntos o primera compra apartados, antes de abandonarlo se pregunta a Mercado Pago si hay un pago
+  if (Number(pedido.puntos_usados || 0) > 0 || pedido.descuento_tipo === 'primera_compra') await cerrarPedidoSinPago(pedido.id, 'abandonado')
   else await abandonarPedido(pedido.id)
   return null
 }
@@ -143,6 +145,7 @@ export async function cerrarPedidoSinPago(pedidoId: number, modo: 'abandonado' |
     const { data } = await db.from('pedidos').update({ estado: 'cancelado_sin_pago' })
       .eq('id', pedidoId).in('estado', ['esperando_comprobante', 'comprobante_rechazado']).select('id')
     if (!data?.length) return nada('yaCambio')
+    await liberarPrimeraCompra(pedidoId)
     return { resultado: 'cerrado', puntos: await liberarPuntosSinPago(pedidoId, 'Cancelado por el cliente: puntos liberados') }
   }
 
@@ -170,6 +173,7 @@ export async function cerrarPedidoSinPago(pedidoId: number, modo: 'abandonado' |
   if (preferencia && preferencia !== pedido.mp_preference_id) {
     try { await caducarPreferenciaMP(preferencia) } catch (e) { console.error('Error caducando preferencia', pedidoId, e) }
   }
+  await liberarPrimeraCompra(pedidoId)
   const motivo = modo === 'cliente' ? 'Cancelado por el cliente: puntos liberados' : 'Pedido abandonado: puntos liberados'
   return { resultado: 'cerrado', puntos: await liberarPuntosSinPago(pedidoId, motivo) }
 }
@@ -203,18 +207,23 @@ export async function prepararPuntos(p: PedidoCalculado, permitirReuso: boolean)
   return { ok: true, reutilizar: null }
 }
 
+// Cierra una transferencia sin pagar cuyo plazo venció y libera lo que tenía apartado (puntos y
+// primera compra). true si la cerró; nunca toca un comprobante en revisión.
+export async function vencerTransferencia(pedidoId: number): Promise<boolean> {
+  const { data } = await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' })
+    .eq('id', pedidoId).in('estado', ['esperando_comprobante', 'comprobante_rechazado'])
+    .lt('limite_transferencia_at', new Date().toISOString()).select('id, puntos_usados')
+  if (!data?.length) return false
+  if (Number(data[0].puntos_usados || 0) > 0) await liberarPuntosSinPago(pedidoId, 'Transferencia vencida: puntos liberados')
+  await liberarPrimeraCompra(pedidoId)
+  return true
+}
+
 // Transferencias propias con puntos cuyo plazo venció: se cierran sin esperar al cron diario
 export async function vencerTransferenciasConPuntosDelUsuario(userId: string): Promise<number[]> {
   const vencidas = (await apartadosDe(userId)).filter(a => a.metodo === 'transferencia' && a.situacion === 'pagar' && vencido(a))
   const ids: number[] = []
-  for (const a of vencidas) {
-    const { data } = await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' })
-      .eq('id', a.id).in('estado', ['esperando_comprobante', 'comprobante_rechazado'])
-      .lt('limite_transferencia_at', new Date().toISOString()).select('id')
-    if (!data?.length) continue
-    await liberarPuntosSinPago(a.id, 'Transferencia vencida: puntos liberados')
-    ids.push(a.id)
-  }
+  for (const a of vencidas) if (await vencerTransferencia(a.id)) ids.push(a.id)
   return ids
 }
 
@@ -310,6 +319,7 @@ export async function cerrarFichasVencidasConPuntos(): Promise<number[]> {
       if (!cerrado?.length) continue
       cerrados.push(p.id)
       await liberarPuntosSinPago(p.id, 'Pago vencido o cancelado: puntos liberados')
+      await liberarPrimeraCompra(p.id)
     } catch (e) {
       console.error('Rewards: no se pudo revisar el pago vencido del pedido', p.id, e)
     }

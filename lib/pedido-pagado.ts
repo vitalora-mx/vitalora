@@ -6,6 +6,7 @@
 // ============================================================
 import { enviarCorreo, type Correo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
+import { marcarPrimeraCompraUsada } from '@/lib/primera-compra'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { filaDescuentoHTML, resumenInternoHTML, envioSinCargo, filaZonaExtendidaHTML, avisoCancelacionHTML } from '@/lib/correoPedido'
 import { registrarComisionYAvisar } from '@/lib/comisiones'
@@ -25,9 +26,7 @@ export async function efectosPagoAprobado(pedido: any, opciones: { conGanancia: 
   await enviarCorreosPagoConfirmado(pedido)
 
   // Marcar primera_compra_usada si aplica
-  if (pedido.user_id && pedido.descuento_tipo === 'primera_compra') {
-    await supabaseAdmin.from('perfiles').update({ primera_compra_usada: true }).eq('id', pedido.user_id)
-  }
+  await marcarPrimeraCompraUsada(pedido)
 
   // Usos del código de descuento (los códigos Vitalora Rewards no tienen límite de usos)
   if (pedido.codigo_descuento && !pedido.rewards_miembro_id) {

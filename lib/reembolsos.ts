@@ -1,7 +1,7 @@
 import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
-import { restaurarPrimeraCompraSiAplica } from '@/lib/descuentos'
+import { liberarPrimeraCompra } from '@/lib/primera-compra'
 import { ajustarComisionPorReembolso, type PiezaDevuelta } from '@/lib/comisiones'
 import { ajustarGananciaPorReembolso } from '@/lib/rewards-ganancias'
 import { devolverPuntosDelPedido, devolverPuntosPorReembolsoParcial, saldoDelCanje } from '@/lib/rewards-canje'
@@ -174,7 +174,7 @@ export function calcularReembolso(pedido: any, seleccion: SeleccionItem[], inclu
 
 // ── Efectos de un reembolso total o cancelación pagada ──
 async function efectosTotal(pedido: any, reembolsoId: number | null, motivo: string, evento: 'cancelacion' | 'reembolso_total') {
-  await restaurarPrimeraCompraSiAplica(pedido)
+  await liberarPrimeraCompra(pedido.id)
   await ajustarComisionPorReembolso(pedido.id, { total: true, reembolsoId, motivo, evento })
   await ajustarGananciaPorReembolso(pedido.id, { total: true, reembolsoId, motivo })
   // Vitalora Rewards: todos los puntos usados en el pedido regresan al Monedero
@@ -515,6 +515,9 @@ export async function cancelarPedido(pedidoId: number, admin: AdminQueOpera, mot
 
     if (huboPago) await marcarPiezasDevueltas(pedido, todasLasPiezas(pedido))
 
+    // Primera compra: se libera si la tenía este pedido (pagado o sin pagar)
+    await liberarPrimeraCompra(pedido.id)
+
     // Inventario: solo si el pedido había descontado stock y no se había devuelto antes
     const piezasAlInventario = await devolverStockUnaVez(pedido.id)
     await db.from('reembolsos').update({ estado: 'completado', mp_refund_id: refundId, completado_at: new Date().toISOString() }).eq('id', fila.id)
@@ -604,6 +607,9 @@ export async function sincronizarReembolsosMP(pedidoId: number, pago: any, orige
 
   const estadoDespues = cancelado ? pedido.estado : (esTotal ? 'reembolsado' : 'reembolso_parcial')
   await db.from('pedidos').update({ monto_reembolsado: montoDespues, estado: estadoDespues }).eq('id', pedido.id)
+
+  // Primera compra: se libera si la tenía este pedido y quedó reembolsado por completo
+  await liberarPrimeraCompra(pedido.id)
 
   const pasoATotal = esTotal && pedido.estado !== 'reembolsado' && !cancelado
   if (pasoATotal) {

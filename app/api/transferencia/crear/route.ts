@@ -4,6 +4,7 @@ import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/chec
 import { permitirIp } from '@/lib/limites'
 import { huellaPedido, revisarPedidoPrevio, prepararPuntos } from '@/lib/abandonados'
 import { apartarPuntos, liberarPuntosSinPago } from '@/lib/rewards-canje'
+import { tomarPrimeraCompra, PRIMERA_COMPRA_CAMBIO } from '@/lib/primera-compra-checkout'
 import { createServiceClient } from '@/lib/supabase/service'
 import { correoInstruccionesTransferencia } from '@/lib/correoTransferencia'
 import { HORAS_PARA_PAGAR } from '@/lib/datos-transferencia'
@@ -69,6 +70,13 @@ export async function POST(req: NextRequest) {
         await liberarPuntosSinPago(pedido.id, 'Pedido no creado: puntos liberados')
         return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
       }
+    }
+
+    // Primera compra: apartarla para este pedido (si ya es de otro, el pedido no sigue)
+    if (!(await tomarPrimeraCompra(p, pedido.id))) {
+      await createServiceClient().from('pedidos').update({ estado: 'cancelado_sin_pago' }).eq('id', pedido.id).eq('estado', 'esperando_comprobante')
+      if (p.puntosUsados > 0) await liberarPuntosSinPago(pedido.id, 'Pedido no creado: puntos liberados')
+      return NextResponse.json(PRIMERA_COMPRA_CAMBIO, { status: 409 })
     }
 
     // Correo con el enlace (con token), datos bancarios, monto y plazo: así puede volver aunque cierre la pestaña

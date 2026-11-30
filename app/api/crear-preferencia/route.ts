@@ -6,6 +6,7 @@ import { calcularPedido, desglose, guardarPedido, totalCambio } from '@/lib/chec
 import { permitirIp } from '@/lib/limites'
 import { huellaPedido, revisarPedidoPrevio, abandonarPedido, prepararPuntos } from '@/lib/abandonados'
 import { apartarPuntos } from '@/lib/rewards-canje'
+import { tomarPrimeraCompra, PRIMERA_COMPRA_CAMBIO } from '@/lib/primera-compra-checkout'
 import { caducarPreferenciaMP } from '@/lib/reembolsos'
 import { HORAS_PAGO_CON_PUNTOS } from '@/lib/rewards-apartados'
 
@@ -53,10 +54,12 @@ export async function POST(req: NextRequest) {
     const puntos = await prepararPuntos(p, true)
     if (!puntos.ok) return NextResponse.json({ error: puntos.error, puntosCambio: true }, { status: 409 })
     if (puntos.reutilizar) {
+      if (!(await tomarPrimeraCompra(p, puntos.reutilizar.id))) return NextResponse.json(PRIMERA_COMPRA_CAMBIO, { status: 409 })
       return NextResponse.json({ init_point: puntos.reutilizar.initPoint, pedidoId: puntos.reutilizar.id, token: puntos.reutilizar.token, reutilizado: true })
     }
     const previo = await revisarPedidoPrevio(body?.pedidoPrevio, huella, p.puntosUsados > 0 ? 'transferencia' : 'mercadopago')
     if (previo) {
+      if (!(await tomarPrimeraCompra(p, previo.reutilizar.id))) return NextResponse.json(PRIMERA_COMPRA_CAMBIO, { status: 409 })
       return NextResponse.json({ init_point: previo.reutilizar.initPoint, pedidoId: previo.reutilizar.id, token: previo.reutilizar.token, reutilizado: true })
     }
 
@@ -72,6 +75,12 @@ export async function POST(req: NextRequest) {
         await abandonarPedido(pedido.id)
         return NextResponse.json({ error: apartado.error, puntosCambio: true }, { status: 409 })
       }
+    }
+
+    // 4c. Primera compra: apartarla para este pedido (si ya es de otro, el pedido no sigue)
+    if (!(await tomarPrimeraCompra(p, pedido.id))) {
+      await abandonarPedido(pedido.id)
+      return NextResponse.json(PRIMERA_COMPRA_CAMBIO, { status: 409 })
     }
 
     // 5. Items para MP (descuento como item negativo)
@@ -153,10 +162,12 @@ export async function POST(req: NextRequest) {
       .eq('id', pedido.id)
       .select('estado')
 
-    // Con puntos: si otra pestaña cerró este pedido mientras se creaba su enlace, no se manda a pagar
-    if (p.puntosUsados > 0 && guardada?.[0]?.estado !== 'pendiente') {
+    // Con puntos o primera compra: si otra pestaña cerró este pedido mientras se creaba su enlace, no se manda a pagar
+    if ((p.puntosUsados > 0 || p.descuentoTipo === 'primera_compra') && guardada?.[0]?.estado !== 'pendiente') {
       if (result.id) await caducarPreferenciaMP(result.id)
-      return NextResponse.json({ error: 'Este pedido se reemplazó desde otra ventana. Revisa tus puntos e intenta de nuevo.', puntosCambio: true }, { status: 409 })
+      return NextResponse.json(p.puntosUsados > 0
+        ? { error: 'Este pedido se reemplazó desde otra ventana. Revisa tus puntos e intenta de nuevo.', puntosCambio: true }
+        : { error: 'Este pedido se reemplazó desde otra ventana. Intenta de nuevo.' }, { status: 409 })
     }
 
     return NextResponse.json({ init_point: result.init_point, pedidoId: pedido.id, token: accesoToken })

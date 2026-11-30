@@ -85,6 +85,10 @@ export default function CheckoutPage() {
   const [descuentoPrimeraCompra, setDescuentoPrimeraCompra] = useState(false)
   // La cuenta todavía tiene su primera compra (aunque ahora la sustituya un código)
   const [primeraCompraDisponible, setPrimeraCompraDisponible] = useState(false)
+  // Pedido sin pagar que tiene apartado el descuento (por eso no se aplica aquí)
+  const [primeraCompraApartada, setPrimeraCompraApartada] = useState<string | null>(null)
+  // Al pagar, el servidor dijo que el descuento ya no es para este pedido: se sigue sin él
+  const [sinPrimeraCompra, setSinPrimeraCompra] = useState(false)
   const [codigoInput, setCodigoInput] = useState('')
   const [codigoAplicado, setCodigoAplicado] = useState<{ codigo: string; tipo: string; valor: number; montoDescuento: number; descripcion: string; descuentoEnvio?: string; envioPrecioFijo?: number; ciudadRestringida?: string | null; ciudadCoincide?: boolean; esRewards?: boolean; desdeEnlace?: boolean } | null>(null)
   const [codigoError, setCodigoError] = useState('')
@@ -112,8 +116,9 @@ export default function CheckoutPage() {
 
   useEffect(() => { setMounted(true) }, [])
 
+  // (la primera compra no está en la lista: al actualizarla con el total del servidor, el aviso debe quedarse)
   // Si cambia algo que afecta el total, el aviso anterior del servidor ya no aplica
-  useEffect(() => { setAvisoTotal(null); setErrorPago('') }, [items, codigoAplicado, form.ciudad, form.cp, form.colonia, form.estado, metodoPago, descuentoPrimeraCompra, puntosUsar])
+  useEffect(() => { setAvisoTotal(null); setErrorPago('') }, [items, codigoAplicado, form.ciudad, form.cp, form.colonia, form.estado, metodoPago, puntosUsar])
 
   // ── Zona extendida: cotizar cuando el cliente llega al paso 3 o cambia la dirección o el carrito ──
   const itemsEnvio = items.map(i => `${i.id}x${i.cantidad}`).join(',')
@@ -225,6 +230,19 @@ export default function CheckoutPage() {
     }
   }, [mounted, user])
 
+  // Descuento de primera compra: el servidor dice si se puede usar o qué pedido lo tiene apartado
+  async function cargarPrimeraCompra(omitir = sinPrimeraCompra) {
+    try {
+      const res = await fetchCliente('/api/cuenta/primera-compra')
+      if (!res.ok) return
+      const d = await res.json()
+      const disponible = !!d.disponible && !omitir
+      setPrimeraCompraDisponible(disponible)
+      setDescuentoPrimeraCompra(disponible)
+      setPrimeraCompraApartada(typeof d.apartadaEn === 'string' ? d.apartadaEn : null)
+    } catch { /* sin respuesta: el servidor vuelve a revisar al pagar */ }
+  }
+
   // Con sesión: los datos del perfil y la dirección principal solo llenan lo que esté VACÍO
   // (lo que el cliente ya escribió y se recuperó del avance guardado tiene prioridad).
   async function cargarDatosUsuario() {
@@ -238,11 +256,7 @@ export default function CheckoutPage() {
           nombre: prev.nombre || perfil.nombre || '', apellido: prev.apellido || perfil.apellido || '',
           email: prev.email || user.email || '', telefono: prev.telefono || perfil.telefono || '',
         }))
-        // Verificar si tiene descuento de primera compra
-        if (!perfil.primera_compra_usada) {
-          setDescuentoPrimeraCompra(true)
-          setPrimeraCompraDisponible(true)
-        }
+        await cargarPrimeraCompra()
       }
 
       const dirRes = await fetchCliente('/api/cuenta/direcciones')
@@ -327,11 +341,7 @@ export default function CheckoutPage() {
     if (!porPausa && codigoAplicado && leerCodigoEnlace() === codigoAplicado.codigo) borrarCodigoEnlace()
     setCodigoAplicado(null); setCodigoInput('')
     // Restaurar descuento primera compra si aplica
-    if (isLoggedIn() && user) {
-      fetchCliente('/api/cuenta/perfil')
-        .then(r => r.json())
-        .then(p => { if (!p.primera_compra_usada) setDescuentoPrimeraCompra(true) })
-    }
+    if (isLoggedIn() && user && !compraComoInvitado) cargarPrimeraCompra()
   }
 
   if (!mounted) return null
@@ -408,6 +418,7 @@ export default function CheckoutPage() {
           direccion: { cp: form.cp, calle: form.calle, numero: form.numero, interior: form.interior, colonia: form.colonia, ciudad: form.ciudad, estado: form.estado, referencia: form.referencia },
           codigoDescuento: codigoAplicado?.codigo || null,
           puntosUsar: conPuntos,
+          sinPrimeraCompra,
           totalEsperado,
           conSesion,
           // Pedido de MP que este navegador dejó pendiente: se reutiliza si es el mismo, o se abandona
@@ -419,6 +430,16 @@ export default function CheckoutPage() {
       // Sesión vencida: no se creó el pedido, el cliente elige qué hacer
       if (res.status === 401 && data.sesionExpirada) {
         setSesionExpirada(true)
+        setEnviando(false)
+        return
+      }
+      // El descuento de primera compra ya es de otro pedido: se quita y el cliente ve el total nuevo antes de pagar
+      if (data.primeraCompraCambio) {
+        setSinPrimeraCompra(true)
+        setDescuentoPrimeraCompra(false)
+        setAvisoTotal(null)
+        setAvisoPausa(data.error)
+        await cargarPrimeraCompra(true)
         setEnviando(false)
         return
       }
@@ -449,6 +470,7 @@ export default function CheckoutPage() {
       // El total del servidor es distinto al que vio el cliente: mostrar el correcto
       if (res.status === 409 && data.totalCambio) {
         setAvisoTotal(data.desglose)
+        if (conSesion) await cargarPrimeraCompra()
         setEnviando(false)
         return
       }
@@ -725,6 +747,12 @@ export default function CheckoutPage() {
                       </div>
                       <div style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '20px', fontWeight: 600, color: '#3A5A3A' }}>-${montoDescuento.toLocaleString()}</div>
                     </div>
+                  </div>
+                )}
+
+                {usaSesion && primeraCompraApartada && !codigoAplicado && (
+                  <div role="status" style={{ marginBottom: '24px', padding: '14px 16px', background: '#FFF7E6', border: '1px solid #F0D9A0', borderRadius: '4px', fontSize: '12px', color: '#7A5A10', lineHeight: 1.6 }}>
+                    Tu descuento de primera compra está apartado en tu pedido {primeraCompraApartada}. Si ese pedido no se paga, podrás usarlo en otra compra.
                   </div>
                 )}
 

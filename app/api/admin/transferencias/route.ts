@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 import { asegurarCanje } from '@/lib/rewards-canje'
+import { asegurarPrimeraCompra, liberarPrimeraCompra, marcarPrimeraCompraUsada } from '@/lib/primera-compra'
 import { createClient } from '@supabase/supabase-js'
 import { enviarCorreo } from '@/lib/enviar-correo'
 import { requireAdmin } from '@/lib/admin-auth'
@@ -117,6 +118,18 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: `No se puede aprobar un pedido en estado "${pedido.estado}".` }, { status: 400 })
       }
 
+      // 1a) Primera compra: el descuento debe seguir siendo de este pedido (si se liberó, se aparta
+      //     de nuevo). Si ya es de otro, el pedido regresa a como estaba y no se ejecuta ningún efecto.
+      if (!(await asegurarPrimeraCompra(pedido))) {
+        const { data: regresado } = await supabaseAdmin
+          .from('pedidos').update({ estado: pedido.estado }).eq('id', pedidoId).eq('estado', 'pagado').select('id')
+        if ((regresado?.length ?? 0) === 0) {
+          console.error(`Primera compra: el pedido ${pedidoId} quedó sin su descuento y no pudo regresar a "${pedido.estado}"`)
+          return NextResponse.json({ error: 'El descuento de primera compra no es de este pedido y no pudo regresar a su estado anterior. No lo envíes: revísalo.' }, { status: 500 })
+        }
+        return NextResponse.json({ error: 'El descuento de primera compra de este pedido ya se usó en otro pedido del cliente, o no se pudo comprobar. Intenta de nuevo; si sigue igual, revísalo con el cliente antes de aprobar.' }, { status: 409 })
+      }
+
       // 1b) Vitalora Rewards: los puntos del pedido deben seguir apartados. Va DESPUÉS del cambio
       //     de estado (solo la aprobación que ganó aparta puntos). Si el saldo no alcanza, el
       //     pedido regresa a como estaba y no se ejecuta ningún efecto.
@@ -131,6 +144,8 @@ export async function POST(req: NextRequest) {
           console.error(`Rewards: el pedido ${pedidoId} quedó sin puntos apartados y no pudo regresar a "${pedido.estado}"`)
           return NextResponse.json({ error: 'Los puntos Rewards no están apartados y el pedido no pudo regresar a su estado anterior. No lo envíes: revísalo.' }, { status: 500 })
         }
+        // Si regresó a vencido, también suelta la primera compra (la base lo revisa)
+        await liberarPrimeraCompra(pedido.id)
         return NextResponse.json({ error: `Los ${pedido.puntos_usados} puntos Rewards de este pedido ya no están apartados y el saldo del cliente no alcanza. Revísalo con el cliente antes de aprobar.` }, { status: 409 })
       }
 
@@ -141,9 +156,7 @@ export async function POST(req: NextRequest) {
       await registrarComisionYAvisar(pedido)
 
       // 4) Primera compra
-      if (pedido.user_id && pedido.descuento_tipo === 'primera_compra') {
-        await supabaseAdmin.from('perfiles').update({ primera_compra_usada: true }).eq('id', pedido.user_id)
-      }
+      await marcarPrimeraCompraUsada(pedido)
 
       // 5) Códigos de descuento (los códigos Vitalora Rewards no tienen límite de usos: no aplican)
       if (pedido.codigo_descuento && !pedido.rewards_miembro_id) {

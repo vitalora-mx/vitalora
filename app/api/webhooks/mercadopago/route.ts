@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { efectosPagoAprobado } from '@/lib/pedido-pagado'
 import { asegurarCanje, liberarPuntosSinPago } from '@/lib/rewards-canje'
+import { asegurarPrimeraCompra, liberarPrimeraCompra, usaPrimeraCompra } from '@/lib/primera-compra'
 import { createClient } from '@supabase/supabase-js'
 import { MercadoPagoConfig, Payment } from 'mercadopago'
 import { enviarCorreo } from '@/lib/enviar-correo'
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
         if (cambio && Number(pedido.puntos_usados || 0) > 0) {
           await liberarPuntosSinPago(pedido.id, 'Pago rechazado o cancelado: puntos liberados')
         }
+        if (cambio && usaPrimeraCompra(pedido)) await liberarPrimeraCompra(pedido.id)
         return NextResponse.json({ ok: true })
       }
 
@@ -99,6 +101,8 @@ export async function POST(req: NextRequest) {
         // Ficha OXXO u otro pago en proceso: los puntos quedan apartados (si se habían liberado, se intenta de nuevo).
         // Solo si el pedido sigue sin pagar: un aviso tardío no debe volver a cobrar puntos ya devueltos.
         if (cambio && Number(pedido.puntos_usados || 0) > 0) await asegurarCanje(pedido)
+        // Igual con la primera compra; si ya es de otro pedido, se sabrá al aprobarse (revision_monto)
+        if (cambio) await asegurarPrimeraCompra(pedido)
         return NextResponse.json({ ok: true })
       }
 
@@ -123,14 +127,16 @@ export async function POST(req: NextRequest) {
       // Va DESPUÉS del cambio de estado: solo la notificación que ganó puede apartar puntos; un
       // aviso repetido no vuelve a cobrar puntos que ya se devolvieron en un reembolso.
       const puntosApartados = destino === 'pagado' ? await asegurarCanje(pedido) : true
-      if (!puntosApartados) {
+      // Primera compra: si el pago llegó tarde y el descuento ya es de otro pedido, también va a revisión
+      const primeraCompraSuya = destino === 'pagado' ? await asegurarPrimeraCompra(pedido) : true
+      if (!puntosApartados || !primeraCompraSuya) {
         destino = 'revision_monto'
         // Sin reintento: el pedido ya está en 'pagado' y otro aviso no volvería a pasar por aquí
         const aRevision = await cambiarEstadoSi(pedido.id, ['pagado'], 'revision_monto').catch(() => false)
-        if (!aRevision) console.error(`Rewards: el pedido ${pedido.id} no pudo pasar a revision_monto (sin puntos apartados)`)
+        if (!aRevision) console.error(`Rewards: el pedido ${pedido.id} no pudo pasar a revision_monto (puntos o primera compra sin apartar)`)
       }
 
-      // Monto distinto o puntos sin apartar: no descontar stock, no confirmar al cliente, no contar el código.
+      // Monto distinto, puntos o primera compra sin apartar: no descontar stock, no confirmar al cliente, no contar el código.
       // Solo avisar al admin para revisarlo a mano.
       if (destino === 'revision_monto') {
         await avisarRevisionMonto(pedido, {
@@ -142,6 +148,7 @@ export async function POST(req: NextRequest) {
           montoEsperado,
           estadoAnterior,
           puntosSinApartar: !puntosApartados,
+          primeraCompraDeOtro: !primeraCompraSuya,
         })
         return NextResponse.json({ ok: true })
       }
@@ -239,6 +246,7 @@ async function avisarRevisionMonto(pedido: any, info: {
   montoEsperado: number
   estadoAnterior: string
   puntosSinApartar?: boolean
+  primeraCompraDeOtro?: boolean
 }) {
   const fmt = (n: number | null) => n == null ? '—' : `$${Number(n).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`
   const numero = formatearNumeroPedido(pedido.id)
@@ -249,9 +257,11 @@ async function avisarRevisionMonto(pedido: any, info: {
       to: 'gabomaciel7@gmail.com',
       subject: info.puntosSinApartar
         ? `⚠️ Revisar puntos Rewards - Pedido ${numero} - pagado pero sin puntos apartados`
+        : info.primeraCompraDeOtro
+        ? `⚠️ Revisar primera compra - Pedido ${numero} - pagado, pero el descuento ya no es de este pedido`
         : `⚠️ Revisar monto - Pedido ${numero} - cobrado ${fmt(info.montoCobrado)} vs esperado ${fmt(info.montoEsperado)}`,
       html: `<html><body style="margin:0;padding:0;background:#F5F0E8;font-family:Arial,sans-serif;"><div style="max-width:600px;margin:0 auto;background:white;padding:32px;">
-<h2 style="font-size:20px;color:#B33;margin:0 0 8px;">Pago con monto distinto al pedido</h2>
+<h2 style="font-size:20px;color:#B33;margin:0 0 8px;">${info.primeraCompraDeOtro ? 'Pago con un descuento de primera compra que ya no es de este pedido' : 'Pago con monto distinto al pedido'}</h2>
 <p style="font-size:14px;color:#333;line-height:1.6;margin:0 0 20px;">El pedido <strong>${numero}</strong> quedó en estado <strong>revision_monto</strong>. No se descontó stock, no se envió confirmación al cliente y no se contó el uso del código. Revísalo en Mercado Pago antes de enviarlo.</p>
 <table style="width:100%;border-collapse:collapse;background:#FAFAF5;">
 ${fila('Total del pedido (esperado)', fmt(info.montoEsperado))}
@@ -261,7 +271,7 @@ ${fila('shipping_amount', fmt(info.shippingAmount))}
 ${fila('total_paid_amount', fmt(info.totalPaidAmount))}
 ${fila('Diferencia', fmt(Math.round((info.montoCobrado - info.montoEsperado) * 100) / 100))}
 ${fila('ID de pago MP', info.paymentId)}
-${fila('Estado anterior del pedido', info.estadoAnterior)}${info.puntosSinApartar ? fila('Puntos Rewards', 'Los puntos del pedido (' + Number(pedido.puntos_usados || 0) + ') se habían liberado y el saldo del cliente ya no alcanza. El cobro de Mercado Pago no los incluye.') : ''}
+${fila('Estado anterior del pedido', info.estadoAnterior)}${info.puntosSinApartar ? fila('Puntos Rewards', 'Los puntos del pedido (' + Number(pedido.puntos_usados || 0) + ') se habían liberado y el saldo del cliente ya no alcanza. El cobro de Mercado Pago no los incluye.') : ''}${info.primeraCompraDeOtro ? fila('Primera compra', 'El descuento de ' + fmt(Number(pedido.descuento || 0)) + ' ya se usó en otro pedido de la misma cuenta, se perdió por un código de embajadora o no se pudo comprobar.') : ''}
 </table>
 <p style="font-size:13px;color:#666;line-height:1.6;margin:20px 0 0;">Cliente: ${pedido.nombre} ${pedido.apellido} · ${pedido.email}<br>Subtotal ${fmt(pedido.subtotal)} · Descuento ${fmt(pedido.descuento || 0)} · Envío ${fmt(pedido.costo_envio || 0)}${pedido.codigo_descuento ? ` · Código ${pedido.codigo_descuento}` : ''}</p>
 </div></body></html>`,

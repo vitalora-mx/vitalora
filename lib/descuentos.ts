@@ -152,24 +152,4 @@ export function montoPrimeraCompra(subtotal: number): number {
   return Math.round(subtotal * (PORCENTAJE_PRIMERA_COMPRA / 100))
 }
 
-// Reembolso TOTAL de un pedido que usó el descuento de primera compra:
-// la cuenta recupera el descuento. No se usa en reembolsos parciales.
-export async function restaurarPrimeraCompraSiAplica(pedido: { user_id?: string | null; descuento_tipo?: string | null }): Promise<void> {
-  if (!pedido.user_id || pedido.descuento_tipo !== 'primera_compra') return
-  const { error } = await createServiceClient()
-    .from('perfiles')
-    .update({ primera_compra_usada: false })
-    .eq('id', pedido.user_id)
-  if (error) console.error('Error restaurando primera_compra_usada:', error)
-}
-
-// ¿El usuario (ya verificado) puede usar el descuento de primera compra?
-export async function puedeUsarPrimeraCompra(userId: string): Promise<boolean> {
-  const supabaseAdmin = createServiceClient()
-  const { data } = await supabaseAdmin
-    .from('perfiles')
-    .select('primera_compra_usada')
-    .eq('id', userId)
-    .maybeSingle()
-  return !!data && !data.primera_compra_usada
-}
+// Quién puede usar la primera compra: lib/primera-compra-checkout.ts. Apartarla y liberarla: lib/primera-compra.ts.

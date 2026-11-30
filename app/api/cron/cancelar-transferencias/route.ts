@@ -6,6 +6,7 @@ import { sincronizarPendientes } from '@/lib/rastreo'
 import { recordarEntregasPendientes } from '@/lib/recordatorio-entrega'
 import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
 import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
+import { liberarPrimeraCompra } from '@/lib/primera-compra'
 
 // Hasta 40 consultas de rastreo, una tras otra (límite de Skydropx: 2 por segundo)
 export const maxDuration = 300
@@ -33,7 +34,8 @@ export async function GET(request: Request) {
       .eq('metodo_pago', 'transferencia')
       .in('estado', ['esperando_comprobante', 'comprobante_rechazado'])
       .lt('limite_transferencia_at', new Date().toISOString())
-      .select('id')
+      .select('id, descuento_tipo')
+    for (const p of cancelados || []) if (p.descuento_tipo === 'primera_compra') await liberarPrimeraCompra(p.id)
 
     // 2) Pedidos de Mercado Pago abandonados
     const { abandonados, conPago } = await limpiarPendientesViejos()

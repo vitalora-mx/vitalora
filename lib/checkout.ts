@@ -11,7 +11,8 @@ import { calcularEnvio } from '@/lib/envio'
 import { articuloDeProducto, type CopiaCotizacion } from '@/lib/cotizar-envio'
 import type { ArticuloPaquete } from '@/lib/paquete'
 import { leerInterruptores, MENSAJE_PAUSA } from '@/lib/rewards-interruptores'
-import { validarCodigo, montoPrimeraCompra, puedeUsarPrimeraCompra, etiquetaDescuento } from '@/lib/descuentos'
+import { validarCodigo, montoPrimeraCompra, etiquetaDescuento } from '@/lib/descuentos'
+import { consultarPrimeraCompra } from '@/lib/primera-compra-checkout'
 import { productoVisible } from '@/lib/tienda'
 import { REWARDS_LANZADO, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
 import { apartadosDe, esReemplazable } from '@/lib/rewards-apartados'
@@ -97,6 +98,16 @@ async function verificarSesion(body: any): Promise<string | null | 'invalido'> {
     return cliente ? cliente.id : 'invalido'
   } catch {
     return 'invalido'
+  }
+}
+
+// Si no se puede consultar, el pedido va sin el descuento (el cliente ve el total antes de pagar)
+async function puedeUsarPrimeraCompra(userId: string): Promise<boolean> {
+  try {
+    return (await consultarPrimeraCompra(userId)).disponible
+  } catch (e) {
+    console.error('Error consultando la primera compra:', e)
+    return false
   }
 }
 
@@ -240,7 +251,8 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
     descuentoTitulo = etiquetaDescuento({ codigo_descuento: r.datos.codigo, rewards_miembro_id: rewardsMiembroId })
     codigo = r.datos.codigo
     reglaEnvio = r.datos
-  } else if (userId && await puedeUsarPrimeraCompra(userId)) {
+  } else if (userId && body?.sinPrimeraCompra !== true && await puedeUsarPrimeraCompra(userId)) {
+    // sinPrimeraCompra: al intentar pagar se supo que el descuento ya es de otro pedido
     descuento = montoPrimeraCompra(subtotal)
     descuentoTipo = descuento > 0 ? 'primera_compra' : null
     descuentoTitulo = etiquetaDescuento({ descuento_tipo: 'primera_compra' })
