@@ -6,6 +6,7 @@ import { useAuthStore, fetchCliente } from '@/store/authStore'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import FormularioResena from '@/components/store/producto/FormularioResena'
 import { formatearNumeroPedido } from '@/lib/utils'
+import { estadoPedidoCliente, envioCliente, puedeResenar } from '@/lib/estado-cliente'
 import { REWARDS_LANZADO } from '@/lib/rewards-config'
 import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
@@ -16,7 +17,7 @@ interface Pedido {
   id: number; estado: string; total: number; subtotal: number; costo_envio: number
   nombre: string; apellido: string; calle: string; numero: string; ciudad: string
   estado_dir: string; cp: string; numero_guia: string | null; tiene_factura: boolean
-  paqueteria?: string | null; guia_url_rastreo?: string | null; envio_estado?: string | null; entregado_at?: string | null
+  paqueteria?: string | null; guia_url_rastreo?: string | null; envio_estado?: string | null; entregado_at?: string | null; canceladoPorCliente?: boolean
   created_at: string; pedido_items: { producto_id: number; nombre: string; marca: string; precio: number; cantidad: number }[]
 }
 
@@ -25,23 +26,6 @@ interface Regimen { codigo: string; descripcion: string; tipo: string }
 interface Direccion {
   id: number; nombre_etiqueta: string; calle: string; numero: string; interior: string
   colonia: string; ciudad: string; estado: string; cp: string; referencia: string; es_principal: boolean
-}
-
-// Estados en los que se puede reseñar lo comprado (igual que /api/resenas)
-const ESTADOS_RESENA = ['pagado', 'preparando', 'enviado', 'entregado', 'reembolso_parcial']
-
-// Texto del envío para el cliente
-function estadoEnvio(p: { estado: string; envio_estado?: string | null; entregado_at?: string | null; numero_guia: string | null }): string | null {
-  if (p.estado === 'entregado' || p.envio_estado === 'delivered') {
-    return p.entregado_at
-      ? 'Entregado el ' + new Date(p.entregado_at).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', timeZone: 'America/Mexico_City' }).replace('.', '')
-      : 'Entregado'
-  }
-  if (p.envio_estado === 'delivered_to_branch') return 'En sucursal, listo para recoger'
-  if (p.envio_estado === 'delivery_attempt') return 'Intento de entrega'
-  if (p.estado === 'enviado') return 'En camino'
-  if (p.numero_guia) return 'Guía generada'
-  return null
 }
 
 const emptyDir = { nombre_etiqueta: 'Casa', calle: '', numero: '', interior: '', colonia: '', ciudad: '', estado: '', cp: '', referencia: '', es_principal: false }
@@ -303,8 +287,6 @@ export default function CuentaPage() {
     )
   }
 
-  const estadoColor: Record<string, string> = { pendiente: '#F0A030', pagado: '#3080D0', enviado: '#6B8F6B', entregado: '#3A3', cancelado: '#D33' }
-
   return (
     <main style={{ minHeight: '100svh', background: 'var(--bg-cream)', padding: isMobile ? '24px 16px' : '40px' }}>
       <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
@@ -500,35 +482,39 @@ export default function CuentaPage() {
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {pedidos.map(p => (
+                {pedidos.map(p => {
+                  const estado = estadoPedidoCliente(p)
+                  const envio = envioCliente(p)
+                  return (
                   <div key={p.id} style={{ background: 'white', padding: '24px', borderRadius: '12px', border: '1px solid #E5E5E5' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 12px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                       <div>
                         <span style={{ fontSize: '14px', fontWeight: 600, color: '#111' }}>{formatearNumeroPedido(p.id)}</span>
                         <span style={{ fontSize: '12px', color: '#888', marginLeft: '12px' }}>{new Date(p.created_at).toLocaleDateString('es-MX', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <span style={{ padding: '4px 12px', borderRadius: '100px', fontSize: '11px', fontWeight: 600, textTransform: 'uppercase', background: `${estadoColor[p.estado] || '#888'}20`, color: estadoColor[p.estado] || '#888' }}>{p.estado}</span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
+                        <span style={{ padding: '4px 12px', borderRadius: '100px', fontSize: '11px', fontWeight: 600, background: `${estado.color}18`, color: estado.color }}>{estado.texto}</span>
                         <span style={{ fontSize: '18px', fontWeight: 600, color: '#111' }}>${p.total?.toLocaleString()} MXN</span>
                       </div>
                     </div>
                     {p.pedido_items?.map((item, i) => (
-                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderTop: i === 0 ? '1px solid #EEE' : 'none', fontSize: '14px' }}>
-                        <span style={{ color: '#333' }}>{item.marca} — {item.nombre} <span style={{ color: '#999' }}>x{item.cantidad}</span></span>
-                        <span style={{ color: '#333', fontWeight: 500 }}>${(item.precio * item.cantidad).toLocaleString()}</span>
-                      
-                        {ESTADOS_RESENA.includes(p.estado) && item.producto_id && (
-                          <button onClick={() => { setResenando({ id: item.producto_id, nombre: item.marca + ' - ' + item.nombre }); setResenaOk(false) }} style={{ display: 'block', marginTop: '6px', padding: '4px 12px', background: 'none', border: '1px solid var(--gold)', borderRadius: '100px', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--gold)', cursor: 'pointer', fontFamily: 'inherit' }}>Escribir resena</button>
+                      <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', justifyContent: 'space-between', padding: '8px 0', borderTop: i === 0 ? '1px solid #EEE' : 'none', fontSize: '14px' }}>
+                        <span style={{ color: '#333', flex: '1 1 0', minWidth: 0 }}>{item.marca} — {item.nombre} <span style={{ color: '#999' }}>x{item.cantidad}</span></span>
+                        <span style={{ color: '#333', fontWeight: 500, whiteSpace: 'nowrap' }}>${(item.precio * item.cantidad).toLocaleString()}</span>
+                        {puedeResenar(p) && item.producto_id && (
+                          <div style={{ flexBasis: isMobile ? '100%' : 'auto' }}>
+                          <button onClick={() => { setResenando({ id: item.producto_id, nombre: item.marca + ' - ' + item.nombre }); setResenaOk(false) }} style={{ display: 'block', marginTop: '6px', padding: '4px 12px', whiteSpace: 'nowrap', background: 'none', border: '1px solid var(--gold)', borderRadius: '100px', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--gold)', cursor: 'pointer', fontFamily: 'inherit' }}>Escribir reseña</button>
+                          </div>
                         )}
                       </div>
                     ))}
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #EEE' }}>
-                      {p.numero_guia && (
-                        <div style={{ fontSize: '12px', color: '#6B8F6B', lineHeight: 1.6 }}>
-                          📦 {p.paqueteria ? <>{p.paqueteria} · </> : null}Guía: <strong>{p.numero_guia}</strong>
-                          {estadoEnvio(p) && <> · <span style={{ fontWeight: 600 }}>{estadoEnvio(p)}</span></>}
-                          {p.guia_url_rastreo && /^https:\/\//.test(p.guia_url_rastreo) && (
-                            <> · <a href={p.guia_url_rastreo} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold)' }}>Rastrear</a></>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #EEE' }}>
+                      {envio && (
+                        <div style={{ fontSize: '12px', color: '#4A6B4A', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
+                          📦 {envio.paqueteria ? <>{envio.paqueteria} · </> : null}Guía: <strong>{envio.guia}</strong>
+                          {envio.texto && <> · <span style={{ fontWeight: 600 }}>{envio.texto}</span></>}
+                          {envio.enlace && (
+                            <> · <a href={envio.enlace} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--gold)' }}>Rastrear</a></>
                           )}
                         </div>
                       )}
@@ -540,7 +526,8 @@ export default function CuentaPage() {
                       )}
                     </div>
                   </div>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>

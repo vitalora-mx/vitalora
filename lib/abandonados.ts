@@ -142,7 +142,8 @@ export async function cerrarPedidoSinPago(pedidoId: number, modo: 'abandonado' |
 
   if (pedido.metodo_pago === 'transferencia') {
     if (modo !== 'cliente') return nada('yaCambio')
-    const { data } = await db.from('pedidos').update({ estado: 'cancelado_sin_pago' })
+    // Sin cancelado_at: si el dinero sí llegó, el admin todavía puede aprobarla (y se borra la marca)
+    const { data } = await db.from('pedidos').update({ estado: 'cancelado_sin_pago', cancelado_por: 'cliente' })
       .eq('id', pedidoId).in('estado', ['esperando_comprobante', 'comprobante_rechazado']).select('id')
     if (!data?.length) return nada('yaCambio')
     await liberarPrimeraCompra(pedidoId)

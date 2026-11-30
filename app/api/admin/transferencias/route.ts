@@ -149,6 +149,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: `Los ${pedido.puntos_usados} puntos Rewards de este pedido ya no están apartados y el saldo del cliente no alcanza. Revísalo con el cliente antes de aprobar.` }, { status: 409 })
       }
 
+      // 1c) El cliente la había cancelado con su botón y el dinero sí llegó: se quita esa marca.
+      //     Va aquí, cuando la aprobación ya no puede regresar; si falla, la venta sigue.
+      const { error: errMarca } = await supabaseAdmin.from('pedidos').update({ cancelado_por: null })
+        .eq('id', pedidoId).eq('estado', 'pagado').eq('cancelado_por', 'cliente').is('cancelado_at', null)
+      if (errMarca) console.error('No se quitó la marca de cancelado por el cliente, pedido', pedidoId, errMarca)
+
       // 2) Descontar stock (una sola vez)
       await descontarStockUnaVez(pedido.id)
 
