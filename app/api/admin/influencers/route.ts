@@ -171,14 +171,17 @@ export async function PATCH(request: Request) {
         }
       }
 
-      // 3) Generar token para que establezca su contraseña
+      // 3) Generar token para que establezca su contraseña. El correo lleva el token; en la base
+      //    solo se guarda su hash, que es lo que busca /api/recuperar/cambiar.
       const token = crypto.randomBytes(32).toString('hex')
+      const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
       const expira = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 días para el primer acceso
-      await supabase.from('password_reset_tokens').insert({
+      const { error: errToken } = await supabase.from('password_reset_tokens').insert({
         email: emailLimpio,
-        token,
+        token_hash: tokenHash,
         expira_at: expira.toISOString(),
       })
+      if (errToken) console.error('Error guardando el enlace de la embajadora:', errToken)
       const enlacePassword = `${BASE_URL}/recuperar/nueva?token=${token}`
 
       // 4) Actualizar el influencer a aprobado
@@ -194,9 +197,9 @@ export async function PATCH(request: Request) {
 
       if (errUpdate) throw errUpdate
 
-      // 5) Enviar correo de bienvenida
-      try {
-        await enviarCorreo({
+      // 5) Enviar correo de bienvenida (sin enlace que sirva, no se manda). Si no sale, la
+      //    aprobación no se bloquea y se avisa en el admin.
+      const enviado = !errToken && await enviarCorreo({
           from: 'Vitalora <hola@vitalora.com.mx>',
           to: emailLimpio,
           subject: '¡Bienvenida al programa de embajadoras de Vitalora! ✦',
@@ -236,12 +239,11 @@ export async function PATCH(request: Request) {
   </div>
 </div></body></html>`,
         }, 'bienvenida de embajadora')
-      } catch (emailErr) {
-        console.error('Error al enviar correo de bienvenida:', emailErr)
-        // No bloqueamos la aprobación si el correo falla
-      }
 
-      return NextResponse.json({ ok: true, codigo, cuentaCreada })
+      return NextResponse.json({
+        ok: true, codigo, cuentaCreada,
+        ...(enviado ? {} : { aviso: `La embajadora quedó aprobada con el código ${codigo}, pero no se pudo enviar su correo de bienvenida. Mándale su código y pídele que cree su contraseña en vitalora.com.mx/recuperar con el correo de su solicitud.` }),
+      })
     }
 
     // ─── ELIMINAR ───

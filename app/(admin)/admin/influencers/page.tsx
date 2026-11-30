@@ -359,11 +359,13 @@ export default function AdminInfluencersPage() {
       await cargar()
       return
     }
-    await fetch('/api/admin/influencers', {
+    const res = await fetch('/api/admin/influencers', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, accion }),
     })
+    const data = await res.json().catch(() => ({}))
+    if (data.aviso) window.alert(data.aviso)
     await cargar()
   }
 
