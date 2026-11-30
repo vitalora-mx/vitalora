@@ -259,6 +259,64 @@ async function abandonarSiNoHayPago(pedidoId: number): Promise<'abandonado' | 'c
   }
 }
 
+// Respaldo (cron diario): pedidos con puntos apartados cuyo pago en Mercado Pago (p. ej. una ficha
+// OXXO) ya se canceló, venció o se rechazó, pero el aviso no llegó. Igual que el webhook: pasan a
+// 'cancelado' (sin cancelado_at: si después se paga, se procesa normal) y se liberan sus puntos.
+// Preguntar → caducar el enlace → volver a preguntar → cerrar → liberar. Solo si Mercado Pago
+// confirma que TODOS los pagos terminaron sin cobro; si no responde o hay duda, no se toca nada.
+const SIN_COBRO = ['cancelled', 'rejected']
+async function pagosTerminaronSinCobro(pedidoId: number, pagoId: string): Promise<boolean> {
+  const pedir = async (ruta: string) => {
+    const res = await fetch('https://api.mercadopago.com' + ruta, {
+      headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` }, cache: 'no-store',
+    })
+    if (!res.ok) throw new Error(`Mercado Pago respondió ${res.status}`)
+    return res.json()
+  }
+  // El pago guardado se consulta directo: la búsqueda puede tardar en reflejar cambios
+  const pago = await pedir(`/v1/payments/${encodeURIComponent(pagoId)}`)
+  if (String(pago?.external_reference) !== String(pedidoId) || !SIN_COBRO.includes(pago?.status)) return false
+  const busqueda = await pedir(`/v1/payments/search?external_reference=${pedidoId}&limit=100`)
+  const pagos = (busqueda?.results ?? []) as { id: number | string; status: string }[]
+  const completa = Number(busqueda?.paging?.total ?? pagos.length) <= pagos.length
+  return completa && pagos.some(x => String(x.id) === String(pagoId)) && pagos.every(x => SIN_COBRO.includes(x.status))
+}
+
+export async function cerrarFichasVencidasConPuntos(): Promise<number[]> {
+  const db = createServiceClient()
+  const limite = new Date(Date.now() - HORAS_ABANDONO * 60 * 60 * 1000).toISOString()
+  const { data, error } = await db.from('pedidos')
+    .select('id, mp_payment_id, mp_preference_id')
+    .eq('estado', 'pendiente')
+    .eq('metodo_pago', 'mercadopago')
+    .not('mp_payment_id', 'is', null)
+    .gt('puntos_usados', 0)
+    .lt('created_at', limite)
+    .order('id', { ascending: true })
+    .limit(200)
+  if (error) throw error
+  const cerrados: number[] = []
+  for (const p of data || []) {
+    try {
+      if (!(await pagosTerminaronSinCobro(p.id, p.mp_payment_id))) continue
+      if (p.mp_preference_id) {
+        if (!(await caducarPreferenciaMP(p.mp_preference_id))) continue
+        if (!(await pagosTerminaronSinCobro(p.id, p.mp_payment_id))) continue
+      }
+      // Solo si nadie lo movió: mismo estado y mismo pago que se consultó
+      const { data: cerrado, error: errCerrar } = await db.from('pedidos').update({ estado: 'cancelado' })
+        .eq('id', p.id).eq('estado', 'pendiente').eq('mp_payment_id', p.mp_payment_id).select('id')
+      if (errCerrar) throw errCerrar
+      if (!cerrado?.length) continue
+      cerrados.push(p.id)
+      await liberarPuntosSinPago(p.id, 'Pago vencido o cancelado: puntos liberados')
+    } catch (e) {
+      console.error('Rewards: no se pudo revisar el pago vencido del pedido', p.id, e)
+    }
+  }
+  return cerrados
+}
+
 // Vitalora Rewards: al abrir el checkout o Mi cuenta → Rewards, los pedidos de Mercado Pago
 // del propio cliente que apartaron puntos y llevan más de 2 horas sin pago se abandonan
 // (como haría el cron), para que vea su saldo correcto sin esperar al día siguiente.

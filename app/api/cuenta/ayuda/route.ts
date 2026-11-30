@@ -1,8 +1,7 @@
 ﻿import { NextRequest, NextResponse } from 'next/server'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { permitirIp } from '@/lib/limites'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 // Límite de envíos por IP (tabla limites_envio + función registrar_envio)
 const MAX_POR_HORA = 3
@@ -88,13 +87,14 @@ export async function POST(req: NextRequest) {
 
     // El asunto es texto plano: solo se quitan saltos de línea
     const sinSaltos = (s: string) => s.replace(/[\r\n]+/g, ' ')
-    await resend.emails.send({
+    const enviado = await enviarCorreo({
       from: 'Vitalora Ayuda <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: `📩 Mensaje de ${sinSaltos(nombre)} — ${numeroPedido ? 'Pedido #' + sinSaltos(numeroPedido) : 'Consulta general'}`,
       html,
       replyTo: email || undefined,
-    })
+    }, 'mensaje de Ayuda')
+    if (!enviado) return NextResponse.json({ error: 'Error enviando mensaje' }, { status: 500 })
 
     return NextResponse.json({ success: true })
   } catch (error) {

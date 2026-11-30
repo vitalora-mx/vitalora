@@ -6,6 +6,7 @@
 // así el total que ve el cliente y el que cobra el servidor salen de la misma cotización.
 // ============================================================
 import { after } from 'next/server'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { cotizar, entornoSkydropx, ErrorSkydropx, type Tarifa } from '@/lib/skydropx'
 import { calcularPaquete, type ArticuloPaquete, type Paquete } from '@/lib/paquete'
@@ -198,8 +199,7 @@ async function revisarAlertaUmbral() {
   const { error } = await db.from('alertas_enviadas').insert({ clave: 'umbral-zona-' + fecha })
   if (error) return // ya se mandó hoy (o la tabla falló: mejor no insistir)
 
-  const { Resend } = await import('resend')
-  await new Resend(process.env.RESEND_API_KEY).emails.send({
+  await enviarCorreo({
     from: 'Vitalora <hola@vitalora.com.mx>',
     to: ADMIN_EMAIL,
     subject: `⚠️ Zona extendida: ${porPrecio} de ${total} cotizaciones de hoy pasan de $${UMBRAL_PRECIO_ZONA}`,
@@ -209,5 +209,5 @@ async function revisarAlertaUmbral() {
       <p>Puede ser que Skydropx subió sus precios normales. Si es así, hay que ajustar <code>UMBRAL_PRECIO_ZONA</code> en <code>lib/zona-extendida.ts</code>.</p>
       <p style="color:#888;font-size:12px;">Este aviso se manda una vez al día como máximo.</p>
     </div>`,
-  })
+  }, 'alerta de zona extendida (admin)')
 }

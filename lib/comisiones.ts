@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { generarCorreoInfluencer, generarCorreoAjusteInfluencer, type EventoAjuste } from '@/lib/correoInfluencer'
@@ -22,7 +22,6 @@ import { generarCorreoInfluencer, generarCorreoAjusteInfluencer, type EventoAjus
 // ============================================================
 
 const r2 = (n: number) => Math.round(n * 100) / 100
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 export interface ComisionCalculada {
   influencerId: number
@@ -165,12 +164,12 @@ async function avisarVentaEmbajadora(pedido: any, comision: ComisionCalculada) {
     tipoComision: comision.tipoComision,
     comisionValor: comision.comisionValor,
   })
-  await resend.emails.send({
+  await enviarCorreo({
     from: 'Vitalora <hola@vitalora.com.mx>',
     to: inf.email,
     subject: correo.asunto,
     html: correo.html,
-  })
+  }, `venta de embajadora, pedido ${pedido.id}`)
 }
 
 export interface PiezaDevuelta { precio: number; cantidad: number; pedido_item_id?: number }
@@ -330,10 +329,10 @@ async function avisarAjusteEmbajadora(d: {
     comoAjuste: d.comoAjuste,
     piezas: piezasCorreo,
   })
-  await resend.emails.send({
+  await enviarCorreo({
     from: 'Vitalora <hola@vitalora.com.mx>',
     to: inf.email,
     subject: correo.asunto,
     html: correo.html,
-  })
+  }, `ajuste de embajadora, pedido ${d.pedidoId}`)
 }

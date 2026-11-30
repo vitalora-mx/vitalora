@@ -53,12 +53,8 @@ export default function CuentaPage() {
   const [esInfluencerCuenta, setEsInfluencerCuenta] = useState(false)
   // ?tab=pedidos abre "Mis pedidos" (enlace del correo de entrega para dejar reseña);
   // ?tab=rewards abre el Monedero Rewards (correo de bienvenida y página /rewards)
-  const [tabElegida, setTab] = useState(() => {
-    const t = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
-    if (t === 'pedidos') return 'pedidos'
-    if (t === 'rewards' && REWARDS_LANZADO) return 'rewards'
-    return 'perfil'
-  })
+  // (se leen al montar, junto con ?modo=registro)
+  const [tabElegida, setTab] = useState('perfil')
   // La pestaña Rewards solo existe para quien ya está inscrito. Sin inscripción, o mientras no se
   // sabe, Mi cuenta no muestra nada de Rewards. Se guarda de qué usuario es la respuesta.
   const [rewardsDe, setRewardsDe] = useState<{ userId: string; miembro: boolean } | null>(null)
@@ -97,10 +93,13 @@ export default function CuentaPage() {
     factura_ciudad: '', factura_estado: '', factura_cp: '',
   })
 
-  // ?modo=registro abre "Crear cuenta" (inicio). Se lee ya montada la página: al llegar con un enlace
+  // ?modo=registro abre "Crear cuenta" (inicio) y ?tab= la pestaña. Se leen ya montada la página: al llegar con un enlace
   // interno, en el primer dibujo la URL todavía es la anterior.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('modo') === 'registro') setAuthMode('registro')
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('modo') === 'registro') setAuthMode('registro')
+    const t = params.get('tab')
+    if (t === 'pedidos' || (t === 'rewards' && REWARDS_LANZADO)) setTab(t)
     setMounted(true)
   }, [])
   useEffect(() => { if (user) { cargarPerfil(); cargarPedidos(); cargarRegimenes(); cargarDirecciones() } }, [user?.id])

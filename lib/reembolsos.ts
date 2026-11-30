@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { restaurarPrimeraCompraSiAplica } from '@/lib/descuentos'
@@ -23,7 +23,6 @@ import { devolverStockUnaVez } from '@/lib/inventario'
 
 const ADMIN_EMAIL = 'gabomaciel7@gmail.com'
 const CANDADO_MS = 2 * 60 * 1000
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 const mxn = (n: number) => `$${Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`
@@ -693,7 +692,7 @@ function plantilla(titulo: string, saludo: string, cuerpo: string, montoEtiqueta
 async function enviar(to: string, subject: string, html: string) {
   if (!to) return
   try {
-    await resend.emails.send({ from: 'Vitalora <hola@vitalora.com.mx>', to, subject, html })
+    await enviarCorreo({ from: 'Vitalora <hola@vitalora.com.mx>', to, subject, html }, `reembolsos: ${subject}`)
   } catch (e) {
     console.error('Error enviando correo:', subject, e)
   }

@@ -38,10 +38,11 @@ export function puedeCancelarse(p: { estado: string; numero_guia?: string | null
 // Estados desde los que se puede reembolsar (pagos ya recibidos)
 export const ESTADOS_REEMBOLSABLES = ['pagado', 'preparando', 'enviado', 'entregado', 'reembolso_parcial']
 
-// Entregas pendientes: pedidos en "enviado" sin entrega registrada después de estos días
+// Entregas pendientes: pedidos en "enviado" (o "reembolso_parcial" ya enviados y sin entrega)
+// después de estos días
 export const DIAS_RECORDATORIO_ENTREGA = 10
 
-type DatosEnvio = { estado: string; enviado_at?: string | null; guia_entorno?: string | null }
+type DatosEnvio = { estado: string; enviado_at?: string | null; entregado_at?: string | null; guia_entorno?: string | null }
 
 export function diasDesdeEnvio(p: DatosEnvio, ahora: number): number {
   return p.enviado_at ? Math.floor((ahora - Date.parse(p.enviado_at)) / (24 * 3600 * 1000)) : 0
@@ -49,7 +50,8 @@ export function diasDesdeEnvio(p: DatosEnvio, ahora: number): number {
 
 // Las guías de prueba (sandbox) no cuentan
 export function entregaAtrasada(p: DatosEnvio, ahora: number): boolean {
-  return p.estado === 'enviado' && p.guia_entorno !== 'sandbox' && !!p.enviado_at
+  const sinEntrega = p.estado === 'enviado' || (p.estado === 'reembolso_parcial' && !p.entregado_at)
+  return sinEntrega && p.guia_entorno !== 'sandbox' && !!p.enviado_at
     && ahora - Date.parse(p.enviado_at) > DIAS_RECORDATORIO_ENTREGA * 24 * 3600 * 1000
 }
 

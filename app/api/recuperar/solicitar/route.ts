@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import crypto from 'crypto'
 import { createServiceClient } from '@/lib/supabase/service'
 import { permitirIp, permitirClave, hashClave } from '@/lib/limites'
 
 const supabaseAdmin = createServiceClient()
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const BASE_URL = 'https://vitalora.com.mx'
 
@@ -53,7 +52,7 @@ export async function POST(req: NextRequest) {
 
     const enlace = `${BASE_URL}/recuperar/nueva?token=${token}`
 
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: emailLimpio,
       subject: 'Recupera tu contraseña — Vitalora',
@@ -81,7 +80,7 @@ export async function POST(req: NextRequest) {
     <p style="font-size:12px;color:rgba(245,240,232,0.6);margin:0;">Vitalora · hola@vitalora.com.mx</p>
   </div>
 </div></body></html>`,
-    })
+    }, 'recuperar contraseña')
 
     return NextResponse.json({ ok: true })
   } catch (err) {

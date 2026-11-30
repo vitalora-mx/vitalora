@@ -1,6 +1,6 @@
 // ============================================================
 // Recordatorio de entregas pendientes (SOLO SERVIDOR, cron diario).
-// Pedidos en "enviado" con más de DIAS_RECORDATORIO_ENTREGA días: un solo correo al
+// Pedidos en "enviado" (o "reembolso_parcial" sin entrega registrada) con más de DIAS_RECORDATORIO_ENTREGA días: un solo correo al
 // admin por pedido (candado en alertas_enviadas). Al cliente no se le manda nada y
 // el estado NUNCA cambia por el paso del tiempo: lo decide el admin.
 // ============================================================
@@ -19,7 +19,7 @@ const escapar = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':
 interface PedidoEnviado {
   id: number; estado: string; nombre: string; apellido: string; email: string; telefono: string | null
   numero_guia: string | null; paqueteria: string | null; guia_url_rastreo: string | null
-  guia_entorno: string | null; enviado_at: string | null
+  guia_entorno: string | null; enviado_at: string | null; entregado_at: string | null
 }
 
 async function enviarRecordatorio(p: PedidoEnviado, ahora: number): Promise<boolean> {
@@ -35,7 +35,7 @@ async function enviarRecordatorio(p: PedidoEnviado, ahora: number): Promise<bool
       subject: `Revisar entrega: pedido ${numero} lleva ${dias} días enviado`,
       html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#333;line-height:1.6;max-width:560px;">
         <h2 style="font-size:18px;margin:0 0 12px;">¿Ya se entregó el pedido ${numero}?</h2>
-        <p style="margin:0 0 12px;">Lleva <strong>${dias} días</strong> en Enviado y no tiene entrega registrada. Revísalo en la paquetería y, si ya llegó, márcalo como Entregado en el admin.</p>
+        <p style="margin:0 0 12px;">Se envió hace <strong>${dias} días</strong> y no tiene entrega registrada. Revísalo en la paquetería y, si ya llegó, márcalo como Entregado en el admin.</p>
         <p style="margin:0 0 12px;">${p.numero_guia ? `${escapar(p.paqueteria)} · guía <strong>${escapar(p.numero_guia)}</strong>` : 'El pedido no tiene número de guía.'}</p>
         <p style="margin:0 0 12px;">Cliente: ${escapar(p.nombre)} ${escapar(p.apellido)} · ${escapar(p.email)}${p.telefono ? ' · ' + escapar(p.telefono) : ''}</p>
         <p style="margin:0 0 12px;">
@@ -61,8 +61,8 @@ export async function recordarEntregasPendientes(ahora = Date.now()): Promise<{ 
   const db = createServiceClient()
   const limite = new Date(ahora - DIAS_RECORDATORIO_ENTREGA * 24 * 3600 * 1000).toISOString()
   const { data, error } = await db.from('pedidos')
-    .select('id, estado, nombre, apellido, email, telefono, numero_guia, paqueteria, guia_url_rastreo, guia_entorno, enviado_at')
-    .eq('estado', 'enviado')
+    .select('id, estado, nombre, apellido, email, telefono, numero_guia, paqueteria, guia_url_rastreo, guia_entorno, enviado_at, entregado_at')
+    .in('estado', ['enviado', 'reembolso_parcial'])
     .lt('enviado_at', limite)
     .order('enviado_at', { ascending: true })
   if (error) throw error

@@ -1,12 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { NextResponse } from 'next/server'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const ADMIN_EMAIL = 'gabomaciel7@gmail.com'
 
@@ -40,7 +39,7 @@ export async function POST(request: Request) {
     const cat = CATEGORIAS[categoria]
     const mensajeLimpio = mensaje.trim().replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')
 
-    await resend.emails.send({
+    const enviado = await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: ADMIN_EMAIL,
       replyTo: emailLimpio,
@@ -64,7 +63,8 @@ export async function POST(request: Request) {
     <p style="font-size:12px;color:#A8A8A8;margin:24px 0 0;">Puedes responder directamente a este correo para contactar a la embajadora.</p>
   </div>
 </div></body></html>`,
-    })
+    }, 'soporte de embajadora')
+    if (!enviado) return NextResponse.json({ error: 'Error al enviar el mensaje.' }, { status: 500 })
 
     return NextResponse.json({ ok: true })
 

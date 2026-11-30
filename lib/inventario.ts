@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 
@@ -150,12 +150,12 @@ async function avisarStockInsuficiente(pedidoId: number, faltantes: Faltante[]) 
 </tr>${filas}</table>
 </div></body></html>`
 
-    await new Resend(process.env.RESEND_API_KEY).emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: ADMIN_EMAIL,
       subject: `Stock insuficiente — Pedido ${numero}`,
       html,
-    })
+    }, `stock insuficiente (admin), pedido ${pedidoId}`)
   } catch (e) {
     console.error('Error avisando stock insuficiente del pedido', pedidoId, e)
   }

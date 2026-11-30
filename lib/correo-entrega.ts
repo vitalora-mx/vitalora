@@ -3,7 +3,7 @@
 //  - Al cliente cuando la paquetería reporta la entrega (a domicilio o en sucursal).
 //  - Al admin cuando hay intento fallido, excepción, devolución, cancelación o error.
 // ============================================================
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { formatearNumeroPedido } from '@/lib/utils'
 
 const ADMIN_EMAIL = 'gabomaciel7@gmail.com'
@@ -44,7 +44,7 @@ export async function enviarCorreoEntrega(p: {
        <p style="font-size:14px;color:#666;line-height:1.7;margin:0;">Hola ${escapar(p.nombre)}, la paquetería reporta que tu pedido <strong>${numero}</strong> fue entregado. Esperamos que disfrutes tus productos. Si algo no llegó como esperabas, escríbenos a hola@vitalora.com.mx.</p>`
 
   try {
-    await new Resend(process.env.RESEND_API_KEY).emails.send({
+    return await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: p.email,
       subject: enSucursal ? `Tu pedido ${numero} llegó a la sucursal 📦` : `Tu pedido ${numero} fue entregado 🎉`,
@@ -53,8 +53,7 @@ export async function enviarCorreoEntrega(p: {
         ${cuerpo}
         ${resena}
       </div>`),
-    })
-    return true
+    }, `entrega, pedido ${p.id}`)
   } catch (e) {
     console.error('Error al enviar correo de entrega:', e)
     return false
@@ -76,7 +75,7 @@ export async function enviarAlertaRastreo(p: {
   const numero = formatearNumeroPedido(p.id)
   const titulo = NOMBRE_ALERTA[estado] || estado
   try {
-    await new Resend(process.env.RESEND_API_KEY).emails.send({
+    return await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: ADMIN_EMAIL,
       subject: `⚠️ ${titulo}: pedido ${numero}`,
@@ -91,8 +90,7 @@ export async function enviarAlertaRastreo(p: {
         </p>
         <p style="color:#888;font-size:12px;">Aviso automático del rastreo de Skydropx (una vez por estado y por guía).</p>
       </div>`,
-    })
-    return true
+    }, `alerta de rastreo (admin), pedido ${p.id}`)
   } catch (e) {
     console.error('Error al enviar alerta de rastreo:', e)
     return false

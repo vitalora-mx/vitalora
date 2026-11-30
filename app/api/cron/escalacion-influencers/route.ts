@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { NextResponse } from 'next/server'
 import { cronAutorizado } from '@/lib/cron-auth'
 import { PROGRAMA_EMBAJADORAS_ACTIVO } from '@/lib/inscripciones'
@@ -8,7 +8,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const TOPE_ALERTA = 5000
 const ADMIN_EMAIL = 'gabomaciel7@gmail.com'
@@ -133,44 +132,44 @@ const fmt = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', c
 async function enviarCorreoDia15(inf: any, saldo: number) {
   // Correo a la embajadora
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: inf.email,
       subject: 'Acción requerida: solicita tu pago de comisiones — Vitalora',
       html: correoEmbajadora(inf.nombre, saldo, 'dia15'),
-    })
+    }, 'día 15 (embajadora)')
   } catch (e) { console.error('Error correo día 15 embajadora:', e) }
 
   // Correo a admin
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: ADMIN_EMAIL,
       subject: `Embajadora con saldo alto sin solicitar: ${inf.nombre}`,
       html: correoAdmin(inf, saldo, 'dia15'),
-    })
+    }, 'día 15 (admin)')
   } catch (e) { console.error('Error correo día 15 admin:', e) }
 }
 
 async function enviarCorreoPausa(inf: any, saldo: number) {
   // Correo a la embajadora
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: inf.email,
       subject: 'Tu código fue pausado temporalmente — Vitalora',
       html: correoEmbajadora(inf.nombre, saldo, 'pausa'),
-    })
+    }, 'código pausado (embajadora)')
   } catch (e) { console.error('Error correo pausa embajadora:', e) }
 
   // Correo a admin
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: ADMIN_EMAIL,
       subject: `Código pausado automáticamente: ${inf.nombre}`,
       html: correoAdmin(inf, saldo, 'pausa'),
-    })
+    }, 'código pausado (admin)')
   } catch (e) { console.error('Error correo pausa admin:', e) }
 }
 

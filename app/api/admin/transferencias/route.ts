@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 import { asegurarCanje } from '@/lib/rewards-canje'
 import { createClient } from '@supabase/supabase-js'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { requireAdmin } from '@/lib/admin-auth'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { filaDescuentoHTML, resumenInternoHTML, avisoCancelacionHTML, envioSinCargo, filaZonaExtendidaHTML } from '@/lib/correoPedido'
@@ -18,7 +18,6 @@ const ESTADOS_APROBABLES = ['esperando_comprobante', 'comprobante_en_revision', 
 const ESTADOS_RECHAZABLES = ['esperando_comprobante', 'comprobante_en_revision']
 
 const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 // ============================================================
 // GET: listar pedidos por transferencia que requieren revisión
@@ -260,19 +259,19 @@ async function enviarEmails(pedido: any) {
 </div></body></html>`
 
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: pedido.email,
       subject: `Pago confirmado — Pedido ${formatearNumeroPedido(pedido.id)}`,
       html: emailCliente,
-    })
+    }, `transferencia confirmada (cliente), pedido ${pedido.id}`)
   } catch (e) {
     console.error('Error email cliente:', e)
   }
 
   // Email al admin
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: `Transferencia confirmada — Pedido ${formatearNumeroPedido(pedido.id)} - $${total.toLocaleString()} MXN`,
@@ -280,7 +279,7 @@ async function enviarEmails(pedido: any) {
         + `<p style="font-size:14px;color:#333;line-height:1.6;margin:0 0 20px;">El pedido <strong>${formatearNumeroPedido(pedido.id)}</strong> de ${pedido.nombre} ${pedido.apellido || ''} (${pedido.email}) por transferencia fue confirmado.</p>`
         + resumenInternoHTML(pedido)
         + `</div></body></html>`,
-    })
+    }, `transferencia confirmada (admin), pedido ${pedido.id}`)
   } catch (e) {
     console.error('Error email admin:', e)
   }

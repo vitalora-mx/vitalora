@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { esCorreoValido } from '@/lib/facturas'
 import { permitirIp } from '@/lib/limites'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 // Estados en los que un pedido ya está pagado y se puede facturar
 const ESTADOS_FACTURABLES = ['pagado', 'preparando', 'enviado', 'entregado']
@@ -189,13 +188,13 @@ export async function POST(req: NextRequest) {
 </html>`
 
       try {
-        await resend.emails.send({
+        await enviarCorreo({
           from: 'Vitalora Facturacion <hola@vitalora.com.mx>',
           to: 'gabomaciel7@gmail.com',
           subject: `Solicitud de factura - Pedido ${numero} - ${razonSocial}`,
           html,
           replyTo: pedido.email || undefined,
-        })
+        }, `solicitud de factura, pedido ${pedido.id}`)
       } catch (e) {
         // La solicitud ya quedó guardada en el pedido; el aviso por correo es secundario
         console.error('Error enviando correo de solicitud de factura:', e)

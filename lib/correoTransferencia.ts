@@ -1,4 +1,4 @@
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { DATOS_BANCARIOS, enlacePedidoTransferencia, fechaHoraMexico, HORAS_PARA_PAGAR } from '@/lib/datos-transferencia'
 import { WHATSAPP_URL } from '@/lib/correoPedido'
@@ -9,7 +9,6 @@ import { WHATSAPP_URL } from '@/lib/correoPedido'
 //  - Comprobante rechazado (enlace con token y plazo nuevo de 24 horas)
 // ============================================================
 
-const resend = new Resend(process.env.RESEND_API_KEY)
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const mxn = (n: number) => `$${Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`
 
@@ -50,7 +49,7 @@ const fila = (k: string, v: string) =>
 async function enviar(to: string, subject: string, html: string) {
   if (!to) return
   try {
-    await resend.emails.send({ from: 'Vitalora <hola@vitalora.com.mx>', to, subject, html })
+    await enviarCorreo({ from: 'Vitalora <hola@vitalora.com.mx>', to, subject, html }, `transferencia: ${subject}`)
   } catch (e) {
     console.error('Error enviando correo de transferencia:', subject, e)
   }

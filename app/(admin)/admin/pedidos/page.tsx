@@ -26,6 +26,7 @@ interface Pedido {
   guia_impresa_por?: string | null
   guia_entorno?: string | null
   enviado_at?: string | null
+  entregado_at?: string | null
   requiere_factura: boolean | null
   factura_estado: string | null
   created_at: string
@@ -110,7 +111,7 @@ export default function PedidosPage() {
     else cargar()
   }
 
-  // Más de 10 días en Enviado sin entrega registrada: se quedan aquí hasta que se resuelvan
+  // Más de 10 días desde el envío sin entrega registrada: se quedan aquí hasta que se resuelvan
   const atrasados = pedidos.filter(p => entregaAtrasada(p, ahora))
 
   // Filtrado
@@ -180,7 +181,7 @@ export default function PedidosPage() {
         {/* ── Entregas pendientes ── */}
         {atrasados.length > 0 && (
           <div style={{ padding: '12px 16px', background: '#FFF9F0', border: '1px solid #E8D5B0', borderRadius: '6px', marginBottom: '20px', fontSize: '13px', color: '#8B6914', lineHeight: 1.6 }}>
-            <strong>Revisar entrega:</strong> {atrasados.length === 1 ? 'este pedido lleva' : `estos ${atrasados.length} pedidos llevan`} más de {DIAS_RECORDATORIO_ENTREGA} días en Enviado. Revisa la paquetería y, si ya llegó, márcalo como Entregado.
+            <strong>Revisar entrega:</strong> {atrasados.length === 1 ? 'este pedido lleva' : `estos ${atrasados.length} pedidos llevan`} más de {DIAS_RECORDATORIO_ENTREGA} días desde el envío. Revisa la paquetería y, si ya llegó, márcalo como Entregado.
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: '4px' }}>
               {atrasados.map(p => (
                 <Link key={p.id} href={`/admin/pedidos/${p.id}`} style={{ color: '#8B6914', fontWeight: 600 }}>

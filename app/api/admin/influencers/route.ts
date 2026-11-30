@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import crypto from 'crypto'
 import { NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin-auth'
@@ -9,7 +9,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const BASE_URL = 'https://vitalora.com.mx'
 
@@ -197,7 +196,7 @@ export async function PATCH(request: Request) {
 
       // 5) Enviar correo de bienvenida
       try {
-        await resend.emails.send({
+        await enviarCorreo({
           from: 'Vitalora <hola@vitalora.com.mx>',
           to: emailLimpio,
           subject: '¡Bienvenida al programa de embajadoras de Vitalora! ✦',
@@ -236,7 +235,7 @@ export async function PATCH(request: Request) {
     <p style="font-size:12px;color:rgba(245,240,232,0.6);margin:0;">Vitalora · hola@vitalora.com.mx</p>
   </div>
 </div></body></html>`,
-        })
+        }, 'bienvenida de embajadora')
       } catch (emailErr) {
         console.error('Error al enviar correo de bienvenida:', emailErr)
         // No bloqueamos la aprobación si el correo falla

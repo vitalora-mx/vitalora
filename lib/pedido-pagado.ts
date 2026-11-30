@@ -4,7 +4,7 @@
 // (app/api/pedido-con-puntos). La aprobación de transferencias tiene los suyos.
 // Quien llama ya movió el pedido a 'pagado' de forma atómica: esto corre una sola vez.
 // ============================================================
-import { Resend } from 'resend'
+import { enviarCorreo, type Correo } from '@/lib/enviar-correo'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { filaDescuentoHTML, resumenInternoHTML, envioSinCargo, filaZonaExtendidaHTML, avisoCancelacionHTML } from '@/lib/correoPedido'
@@ -12,36 +12,8 @@ import { registrarComisionYAvisar } from '@/lib/comisiones'
 import { descontarStockUnaVez } from '@/lib/inventario'
 import { registrarGananciaPendiente } from '@/lib/rewards-ganancias'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
-
-// Errores que se pueden reintentar: límite por segundo, falla de Resend o de conexión.
-// La cuota agotada y los datos inválidos no mejoran con un reintento.
-function esErrorTemporal(error: { name?: string; statusCode?: number | null }): boolean {
-  if (error.name === 'daily_quota_exceeded' || error.name === 'monthly_quota_exceeded') return false
-  const codigo = error.statusCode
-  return codigo == null || codigo === 429 || codigo >= 500 || error.name === 'concurrent_idempotent_requests'
-}
-
-// resend.emails.send NO lanza error cuando Resend rechaza un correo: lo devuelve en `error`.
-// Se registra con el número de pedido y, si es temporal, se reintenta una vez con la misma clave
-// de idempotencia (Resend no lo manda dos veces). Nunca lanza: un correo no tumba un pago.
-async function enviarCorreo(pedidoId: number, cual: 'cliente' | 'admin', correo: { from: string; to: string; subject: string; html: string }): Promise<boolean> {
-  const idempotencyKey = `pago-confirmado/${pedidoId}/${cual}`
-  for (let intento = 1; intento <= 2; intento++) {
-    let temporal = true
-    try {
-      const { error } = await resend.emails.send(correo, { idempotencyKey })
-      if (!error) return true
-      temporal = esErrorTemporal(error)
-      console.error(`Correo de pago (${cual}) del pedido ${pedidoId}, intento ${intento}: ${error.name} (${error.statusCode}) ${error.message}`)
-    } catch (e) {
-      console.error(`Correo de pago (${cual}) del pedido ${pedidoId}, intento ${intento}:`, e)
-    }
-    if (!temporal) return false
-    if (intento === 1) await new Promise(ok => setTimeout(ok, 1200))
-  }
-  return false
-}
+const enviarCorreoPago = (pedidoId: number, cual: 'cliente' | 'admin', correo: Correo) =>
+  enviarCorreo(correo, `pago confirmado (${cual}), pedido ${pedidoId}`, `pago-confirmado/${pedidoId}/${cual}`)
 
 // pedido: fila completa de pedidos con pedido_items
 export async function efectosPagoAprobado(pedido: any, opciones: { conGanancia: boolean }): Promise<void> {
@@ -156,7 +128,7 @@ export async function enviarCorreosPagoConfirmado(pedido: any) {
 
   const envios: Promise<boolean>[] = []
   try {
-    envios.push(enviarCorreo(pedido.id, 'cliente', {
+    envios.push(enviarCorreoPago(pedido.id, 'cliente', {
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: pedido.email,
       subject: `Pago confirmado - Pedido ${formatearNumeroPedido(pedido.id)} - Vitalora`,
@@ -166,7 +138,7 @@ export async function enviarCorreosPagoConfirmado(pedido: any) {
     const productosTexto = items.map((item: any) => `${item.marca} - ${item.nombre}${item.variante_nombre ? ` (${item.variante_nombre})` : ''} x${item.cantidad} -> $${(item.precio * item.cantidad).toLocaleString()} MXN`).join('\n')
 
     // Por separado: si falla el del cliente, el del admin sale de todos modos
-    envios.push(enviarCorreo(pedido.id, 'admin', {
+    envios.push(enviarCorreoPago(pedido.id, 'admin', {
       from: 'Vitalora Ventas <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: `Pago confirmado - Pedido ${formatearNumeroPedido(pedido.id)} - $${total.toLocaleString()} MXN`,

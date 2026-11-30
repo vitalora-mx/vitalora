@@ -1,12 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { NextResponse } from 'next/server'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 const ADMIN_EMAIL = 'gabomaciel7@gmail.com'
 
@@ -146,7 +145,7 @@ export async function POST(request: Request) {
 
       // Enviar correo de aviso al admin
       try {
-        await resend.emails.send({
+        await enviarCorreo({
           from: 'Vitalora <hola@vitalora.com.mx>',
           to: ADMIN_EMAIL,
           subject: `Solicitud de cambio fiscal — ${influencer.nombre}`,
@@ -173,7 +172,7 @@ export async function POST(request: Request) {
     </div>
   </div>
 </div></body></html>`,
-        })
+        }, 'cambio fiscal de embajadora')
       } catch (emailErr) {
         console.error('Error al enviar correo de cambio fiscal:', emailErr)
         // No bloqueamos la solicitud si el correo falla

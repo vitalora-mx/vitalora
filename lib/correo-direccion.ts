@@ -1,6 +1,6 @@
 // Correo al cliente cuando el admin cambia la dirección de envío (SOLO SERVIDOR).
 // Va al correo original del pedido: si el cambio no lo pidió el cliente, se entera antes del envío.
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { formatearNumeroPedido } from '@/lib/utils'
 import type { DatosDireccion } from '@/lib/editar-direccion'
 
@@ -35,13 +35,12 @@ export async function enviarCorreoCambioDireccion(pedidoId: number, email: strin
   </div>
 </div></body></html>`
   try {
-    await new Resend(process.env.RESEND_API_KEY).emails.send({
+    return await enviarCorreo({
       from: 'Vitalora <hola@vitalora.com.mx>',
       to: email,
       subject: `Actualizamos la dirección de envío de tu pedido ${numero}`,
       html,
-    })
-    return true
+    }, `cambio de dirección, pedido ${pedidoId}`)
   } catch (e) {
     console.error('Error al enviar correo de cambio de dirección:', e)
     return false

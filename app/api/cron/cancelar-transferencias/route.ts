@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { cronAutorizado } from '@/lib/cron-auth'
 import { createServiceClient } from '@/lib/supabase/service'
-import { limpiarPendientesViejos } from '@/lib/abandonados'
+import { cerrarFichasVencidasConPuntos, limpiarPendientesViejos } from '@/lib/abandonados'
 import { sincronizarPendientes } from '@/lib/rastreo'
 import { recordarEntregasPendientes } from '@/lib/recordatorio-entrega'
 import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
@@ -37,6 +37,16 @@ export async function GET(request: Request) {
 
     // 2) Pedidos de Mercado Pago abandonados
     const { abandonados, conPago } = await limpiarPendientesViejos()
+
+    // 2b) Vitalora Rewards: fichas vencidas o canceladas cuyo aviso no llegó (respaldo del webhook).
+    //     Un fallo aquí no detiene lo demás.
+    let fichasCerradas: number[] | { error: string }
+    try {
+      fichasCerradas = await cerrarFichasVencidasConPuntos()
+    } catch (e) {
+      console.error('Cron: revisión de fichas con puntos falló', e)
+      fichasCerradas = { error: 'revisión de fichas falló' }
+    }
 
     // 3) Rastreo de guías de Skydropx (respaldo si no llegó el aviso). Un fallo aquí no detiene lo anterior.
     let rastreo: Awaited<ReturnType<typeof sincronizarPendientes>> | { error: string }
@@ -82,6 +92,7 @@ export async function GET(request: Request) {
       recordatorios,
       rewards,
       puntosLiberados,
+      fichasCerradas,
       ok: true,
       cancelados: cancelados?.length ?? 0,
       idsCancelados: (cancelados || []).map(p => p.id),

@@ -3,14 +3,13 @@ import { efectosPagoAprobado } from '@/lib/pedido-pagado'
 import { asegurarCanje, liberarPuntosSinPago } from '@/lib/rewards-canje'
 import { createClient } from '@supabase/supabase-js'
 import { MercadoPagoConfig, Payment } from 'mercadopago'
-import { Resend } from 'resend'
+import { enviarCorreo } from '@/lib/enviar-correo'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { resumenInternoHTML } from '@/lib/correoPedido'
 import { sincronizarReembolsosMP, reembolsarPagoEnCancelado } from '@/lib/reembolsos'
 
 const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
 const mpClient = new MercadoPagoConfig({ accessToken: process.env.MP_ACCESS_TOKEN! })
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 export async function POST(req: NextRequest) {
   try {
@@ -23,7 +22,18 @@ export async function POST(req: NextRequest) {
 
       // Obtener detalles del pago de MP
       const payment = new Payment(mpClient)
-      const paymentData = await payment.get({ id: paymentId })
+      let paymentData
+      try {
+        paymentData = await payment.get({ id: paymentId })
+      } catch (e) {
+        // El pago no existe (p. ej. aviso de prueba): reintentar no sirve
+        const estado = Number((e as { status?: unknown })?.status)
+        if (estado === 400 || estado === 404) {
+          console.error('Webhook MP: el pago no existe', paymentId, e)
+          return NextResponse.json({ ok: true })
+        }
+        throw new ErrorReintentable('no se pudo consultar el pago ' + paymentId, e)
+      }
 
       const status = paymentData.status // approved, rejected, pending, in_process, cancelled, refunded
     const statusDetail = paymentData.status_detail // puede ser 'partially_refunded'
@@ -36,11 +46,17 @@ export async function POST(req: NextRequest) {
       const formaPagoTexto = mapaFormaPago[tipoPagoMP] || (tipoPagoMP ? tipoPagoMP : 'No especificada')
 
       // Buscar pedido en DB
-      const { data: pedido } = await supabaseAdmin
+      const idPedido = parseInt(externalRef || '0')
+      if (!Number.isSafeInteger(idPedido) || idPedido <= 0) {
+        console.log('Pago sin pedido de la tienda, preference:', preferenceId)
+        return NextResponse.json({ ok: true })
+      }
+      const { data: pedido, error: errPedido } = await supabaseAdmin
         .from('pedidos')
         .select('*, pedido_items(*)')
-        .eq('id', parseInt(externalRef || '0'))
-        .single()
+        .eq('id', idPedido)
+        .maybeSingle()
+      if (errPedido) throw new ErrorReintentable('no se pudo leer el pedido ' + idPedido, errPedido)
 
       if (!pedido) {
         console.log('Pedido no encontrado para preference:', preferenceId)
@@ -109,7 +125,8 @@ export async function POST(req: NextRequest) {
       const puntosApartados = destino === 'pagado' ? await asegurarCanje(pedido) : true
       if (!puntosApartados) {
         destino = 'revision_monto'
-        const aRevision = await cambiarEstadoSi(pedido.id, ['pagado'], 'revision_monto')
+        // Sin reintento: el pedido ya está en 'pagado' y otro aviso no volvería a pasar por aquí
+        const aRevision = await cambiarEstadoSi(pedido.id, ['pagado'], 'revision_monto').catch(() => false)
         if (!aRevision) console.error(`Rewards: el pedido ${pedido.id} no pudo pasar a revision_monto (sin puntos apartados)`)
       }
 
@@ -142,9 +159,19 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true })
   } catch (error) {
+    // Todavía no se aplicó nada: con 500, Mercado Pago vuelve a mandar el aviso
+    if (error instanceof ErrorReintentable) {
+      console.error('Webhook MP, se pide reintento:', error.message, error.cause)
+      return NextResponse.json({ error: 'reintentar' }, { status: 500 })
+    }
     console.error('Error webhook MP:', error)
-    return NextResponse.json({ ok: true }) // Siempre responder 200 a MP
+    return NextResponse.json({ ok: true }) // Lo demás responde 200 a MP
   }
+}
+
+// Falla al consultar el pago, leer el pedido o cambiar su estado
+class ErrorReintentable extends Error {
+  constructor(mensaje: string, causa: unknown) { super(mensaje, { cause: causa }) }
 }
 
 // GET para verificacion de MP
@@ -159,7 +186,7 @@ export async function GET() {
 const ESTADOS_ANTES_DEL_PAGO = ['pendiente', 'cancelado', 'abandonado']
 
 // Cambia el estado solo si el pedido sigue en uno de `desde` (update condicional, atómico).
-// Devuelve true si ESTA notificación hizo el cambio.
+// Devuelve true si ESTA notificación hizo el cambio. Si la base falla, pide el reintento.
 async function cambiarEstadoSi(pedidoId: number, desde: string[], a: string, extra: Record<string, unknown> = {}): Promise<boolean> {
   const { data, error } = await supabaseAdmin
     .from('pedidos')
@@ -168,8 +195,7 @@ async function cambiarEstadoSi(pedidoId: number, desde: string[], a: string, ext
     .in('estado', desde)
     .select('id')
   if (error) {
-    console.error('Error cambiando estado del pedido', pedidoId, error)
-    return false
+    throw new ErrorReintentable('no se pudo cambiar el estado del pedido ' + pedidoId, error)
   }
   return (data?.length ?? 0) > 0
 }
@@ -181,7 +207,7 @@ async function avisarPagoEnCancelado(pedido: any, info: { paymentId: string; mon
   const numero = formatearNumeroPedido(pedido.id)
   const monto = `$${Number(info.montoCobrado).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN`
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora Ventas <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: `Pago aprobado en un pedido que estaba cancelado - revisar - Pedido ${numero}`,
@@ -195,7 +221,7 @@ async function avisarPagoEnCancelado(pedido: any, info: { paymentId: string; mon
 </table>
 <p style="font-size:13px;color:#666;line-height:1.6;margin:20px 0 0;">Cliente: ${pedido.nombre} ${pedido.apellido} · ${pedido.email}</p>
 </div></body></html>`,
-    })
+    }, `pago en pedido cancelado (admin), pedido ${pedido.id}`)
   } catch (e) {
     console.error('Error enviando aviso de pago en pedido cancelado:', e)
   }
@@ -218,7 +244,7 @@ async function avisarRevisionMonto(pedido: any, info: {
   const numero = formatearNumeroPedido(pedido.id)
   const fila = (k: string, v: string) => `<tr><td style="padding:6px 12px;color:#666;font-size:13px;">${k}</td><td style="padding:6px 12px;font-size:13px;color:#222;text-align:right;"><strong>${v}</strong></td></tr>`
   try {
-    await resend.emails.send({
+    await enviarCorreo({
       from: 'Vitalora Ventas <hola@vitalora.com.mx>',
       to: 'gabomaciel7@gmail.com',
       subject: info.puntosSinApartar
@@ -239,7 +265,7 @@ ${fila('Estado anterior del pedido', info.estadoAnterior)}${info.puntosSinAparta
 </table>
 <p style="font-size:13px;color:#666;line-height:1.6;margin:20px 0 0;">Cliente: ${pedido.nombre} ${pedido.apellido} · ${pedido.email}<br>Subtotal ${fmt(pedido.subtotal)} · Descuento ${fmt(pedido.descuento || 0)} · Envío ${fmt(pedido.costo_envio || 0)}${pedido.codigo_descuento ? ` · Código ${pedido.codigo_descuento}` : ''}</p>
 </div></body></html>`,
-    })
+    }, `revisión de pago (admin), pedido ${pedido.id}`)
   } catch (e) {
     console.error('Error enviando aviso de revision_monto:', e)
   }
