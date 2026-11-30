@@ -68,6 +68,7 @@ export default function AdminUsuariosPage() {
       return
     }
     setInvitando(true)
+    let segundos = 4
     try {
       const res = await fetch('/api/admin/usuarios', {
         method: 'POST',
@@ -78,7 +79,9 @@ export default function AdminUsuariosPage() {
       if (data.error) {
         setMensaje('Error: ' + data.error)
       } else {
-        setMensaje('✓ Invitación enviada por correo.')
+        // Usuario creado pero sin invitación: se deja más tiempo para leer qué hacer
+        if (data.aviso) segundos = 30
+        setMensaje(data.aviso ? 'Error al enviar la invitación. ' + data.aviso : '✓ Invitación enviada por correo.')
         setNuevoEmail(''); setNuevoNombre(''); setNuevoRol('ventas')
         setMostrarInvitar(false)
         cargar()
@@ -87,7 +90,7 @@ export default function AdminUsuariosPage() {
       setMensaje('Error al invitar.')
     }
     setInvitando(false)
-    setTimeout(() => setMensaje(''), 4000)
+    setTimeout(() => setMensaje(''), segundos * 1000)
   }
 
   async function cambiarRol(id: string, rol: string) {

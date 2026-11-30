@@ -106,20 +106,30 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No se pudo registrar el usuario.' }, { status: 500 })
     }
 
-    // Generar token para que cree su contraseña (válido 7 días)
+    // Generar token para que cree su contraseña (válido 7 días). El correo lleva el token; en la base
+    // solo se guarda su hash, que es lo que busca /api/recuperar/cambiar.
     const token = crypto.randomBytes(32).toString('hex')
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex')
     const expira = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    await supabaseAdmin.from('password_reset_tokens').insert({
+    const { error: errToken } = await supabaseAdmin.from('password_reset_tokens').insert({
       email: emailLimpio,
-      token,
+      token_hash: tokenHash,
       expira_at: expira.toISOString(),
     })
+    // El usuario ya quedó creado: si falla el enlace o el correo, no se bloquea y se avisa al dueño
+    const sinInvitacion = NextResponse.json({
+      ok: true,
+      aviso: 'El usuario quedó creado, pero no se pudo enviar su invitación. Pídele que cree su contraseña en vitalora.com.mx/recuperar con ese correo.',
+    })
+    if (errToken) {
+      console.error('Error guardando el enlace de invitación:', errToken)
+      return sinInvitacion
+    }
     const enlace = `${BASE_URL}/recuperar/nueva?token=${token}&destino=admin`
 
     // Enviar correo de invitación
     const rolLabel = rol === 'dueno' ? 'Dueño' : rol === 'gerente' ? 'Gerente' : rol === 'editor' ? 'Editor' : 'Ventas'
-    try {
-      await enviarCorreo({
+    const enviado = await enviarCorreo({
         from: 'Vitalora <hola@vitalora.com.mx>',
         to: emailLimpio,
         subject: 'Acceso al panel de administración — Vitalora',
@@ -149,12 +159,8 @@ export async function POST(request: Request) {
   </div>
 </div></body></html>`,
       }, 'invitación al panel')
-    } catch (emailErr) {
-      console.error('Error al enviar correo de invitación:', emailErr)
-      // No bloqueamos: el usuario quedó creado, se puede reenviar
-    }
 
-    return NextResponse.json({ ok: true })
+    return enviado ? NextResponse.json({ ok: true }) : sinInvitacion
   } catch (err) {
     console.error('Error al invitar usuario admin:', err)
     return NextResponse.json({ error: 'Error al invitar usuario.' }, { status: 500 })
