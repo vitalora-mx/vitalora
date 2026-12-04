@@ -6,7 +6,7 @@
 
 // Lanzamiento. Lo ÚNICO que enciende Rewards en producción. Después del lanzamiento NO se apaga:
 // de él dependen los términos, los textos legales, el Monedero y los puntos apartados.
-export const REWARDS_ACTIVO = false
+export const REWARDS_ACTIVO = true
 
 // Freno "visible": en false, el programa se oculta (footer, /rewards, sitemap, FAQ, Lora) y además
 // quedan en pausa inscripciones, códigos y uso de puntos. Lo demás sigue. Los otros tres frenos
