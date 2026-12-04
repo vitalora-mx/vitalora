@@ -16,6 +16,7 @@ import { consultarPrimeraCompra } from '@/lib/primera-compra-checkout'
 import { productoVisible } from '@/lib/tienda'
 import { REWARDS_LANZADO, miembroPorUsuario, saldoDe, maxPuntosCanjeables } from '@/lib/rewards'
 import { apartadosDe, esReemplazable } from '@/lib/rewards-apartados'
+import { correoValido, MENSAJE_CORREO_INVALIDO } from '@/lib/correo-valido'
 
 const MAX_LINEAS = 50
 const MAX_CANTIDAD = 99
@@ -142,9 +143,10 @@ export async function calcularPedido(req: NextRequest, body: any): Promise<Resul
     colonia: texto(d.colonia), ciudad: texto(d.ciudad, 100), estado: texto(d.estado, 100),
     cp: texto(d.cp, 5), referencia: texto(d.referencia, 300),
   }
-  if (!comprador.nombre || !comprador.apellido || !comprador.telefono || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(comprador.email)) {
+  if (!comprador.nombre || !comprador.apellido || !comprador.telefono) {
     return error(400, 'Revisa tus datos personales.')
   }
+  if (!correoValido(comprador.email)) return error(400, MENSAJE_CORREO_INVALIDO)
   if (!direccion.calle || !direccion.numero || !direccion.colonia || !direccion.ciudad || !direccion.estado || !/^\d{5}$/.test(direccion.cp)) {
     return error(400, 'Revisa tu dirección de envío.')
   }

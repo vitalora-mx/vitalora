@@ -12,6 +12,7 @@ import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
 import CajaPuntos from '@/components/store/rewards/CajaPuntos'
 import AvisoApartados, { type Apartado } from '@/components/store/rewards/AvisoApartados'
+import { correoValido, MENSAJE_CORREO_INVALIDO } from '@/lib/correo-valido'
 
 const ENVIO_GRATIS = 1000
 const COSTO_ENVIO = 99
@@ -383,10 +384,11 @@ export default function CheckoutPage() {
 
   function estiloCampo(nombre: string, intento: boolean) {
     const vacio = !(form as any)[nombre] || String((form as any)[nombre]).trim() === ''
-    if (intento && vacio) return { ...inputStyle, border: '1px solid #D33', background: '#FFF5F5' }
+    const correoMal = nombre === 'email' && !vacio && !correoValido(form.email)
+    if (intento && (vacio || correoMal)) return { ...inputStyle, border: '1px solid #D33', background: '#FFF5F5' }
     return inputStyle
   }
-  function validarPaso1() { return form.nombre && form.apellido && form.email && form.telefono }
+  function validarPaso1() { return form.nombre && form.apellido && correoValido(form.email) && form.telefono }
   function validarPaso2() { return form.calle && form.numero && form.colonia && form.ciudad && form.estado && form.cp.length === 5 }
   function validarPaso3() { return datosConfirmados }
 
@@ -618,7 +620,11 @@ export default function CheckoutPage() {
                   ].map((field) => (
                     <div key={field.name}>
                       <label style={labelStyle}>{field.label}</label>
-                      <input name={field.name} value={(form as any)[field.name]} onChange={handleChange} placeholder={field.placeholder} style={estiloCampo(field.name, intentoPaso1)} />
+                      <input name={field.name} value={(form as any)[field.name]} onChange={handleChange} placeholder={field.placeholder} style={estiloCampo(field.name, intentoPaso1)}
+                        {...(field.name === 'email' ? { type: 'email', inputMode: 'email' as const, autoComplete: 'email', autoCapitalize: 'none', spellCheck: false } : {})} />
+                      {field.name === 'email' && intentoPaso1 && form.email.trim() !== '' && !correoValido(form.email) && (
+                        <p role="alert" style={{ margin: '6px 0 0', fontSize: '12px', color: '#D33', lineHeight: 1.5 }}>{MENSAJE_CORREO_INVALIDO}</p>
+                      )}
                     </div>
                   ))}
                 </div>
