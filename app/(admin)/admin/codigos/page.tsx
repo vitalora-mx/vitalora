@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { diaMexico } from '@/lib/codigos-fechas'
 
 interface Codigo {
   id: number; codigo: string; tipo: string; valor: number; minimo_compra: number
@@ -145,7 +146,7 @@ export default function AdminCodigosPage() {
               <input type="number" value={form.max_usos} onChange={e => setForm({ ...form, max_usos: e.target.value })} placeholder="Vacío = ilimitado" style={S} />
             </div>
             <div>
-              <label style={L}>Fecha de expiración</label>
+              <label style={L}>Válido hasta (incluye ese día)</label>
               <input type="date" value={form.fecha_fin} onChange={e => setForm({ ...form, fecha_fin: e.target.value })} style={S} />
             </div>
           </div>
@@ -173,7 +174,7 @@ export default function AdminCodigosPage() {
                   </div>
                   <div style={{ fontSize: '12px', color: '#888', marginTop: '2px' }}>
                     Usos: {c.usos_actuales}{c.max_usos ? `/${c.max_usos}` : ' (ilimitado)'}
-                    {c.fecha_fin && <span> · Expira: {new Date(c.fecha_fin).toLocaleDateString('es-MX')}</span>}
+                    {c.fecha_fin && <span> · Válido hasta el {diaMexico(c.fecha_fin)}, 23:59 (hora de México)</span>}
                     {expirado && <span style={{ color: '#D33', marginLeft: '8px' }}>EXPIRADO</span>}
                     {agotado && <span style={{ color: '#D33', marginLeft: '8px' }}>AGOTADO</span>}
                   </div>

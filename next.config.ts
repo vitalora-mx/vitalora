@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Solo desarrollo: permite abrir `npm run dev` desde el celular en la red local.
+  allowedDevOrigins: ['192.168.1.74'],
   async redirects() {
     return [
       {
