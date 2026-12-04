@@ -9,6 +9,7 @@ import LoraChat from '@/components/store/LoraChat'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { miniatura } from '@/lib/imagenes'
 import Paginacion, { desplazarA } from '@/components/store/Paginacion'
+import { BotonesTarjeta, stockDe, type VarianteCompra } from '@/components/store/producto/BotonesCompra'
 
 const PRODUCTOS_POR_PAGINA = 20
 
@@ -16,7 +17,7 @@ interface Producto {
   id: number; slug: string; nombre: string; marca: string; categoria: string; tipo: string
   precio: number; precio_original: number | null; tag: string; stock: number
   producto_imagenes: { id: number; url: string; url_miniatura?: string | null; posicion: number }[]
-  producto_variantes: { stock: number }[]
+  producto_variantes: VarianteCompra[]
 }
 
 export default function BuscarCliente() {
@@ -63,12 +64,6 @@ export default function BuscarCliente() {
     return `/${ruta}/producto/${p.slug}`
   }
 
-  function stockTotal(p: Producto) {
-    if (p.producto_variantes && p.producto_variantes.length > 0) {
-      return p.producto_variantes.reduce((s, v) => s + (v.stock || 0), 0)
-    }
-    return p.stock
-  }
 
   return (
     <main style={{ background: 'var(--bg-cream)', minHeight: '100svh' }}>
@@ -104,10 +99,11 @@ export default function BuscarCliente() {
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, 1fr)', gap: isMobile ? '12px' : '24px' }}>
             {productosPagina.map(p => {
               const img = p.producto_imagenes?.slice().sort((a, b) => a.posicion - b.posicion)[0]
-              const agotado = stockTotal(p) <= 0
+              const agotado = stockDe(p) <= 0
               const bg = p.tipo === 'suplemento' ? '#F0F7F0' : '#F5F0E8'
               return (
-                <Link key={p.id} href={rutaProducto(p)} style={{ textDecoration: 'none', color: 'inherit' }}>
+                <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <Link href={rutaProducto(p)} style={{ textDecoration: 'none', color: 'inherit', flex: 1 }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                     <div style={{ aspectRatio: '1 / 1', background: bg, borderRadius: '4px', overflow: 'hidden', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {agotado && (
@@ -132,6 +128,8 @@ export default function BuscarCliente() {
                     </div>
                   </div>
                 </Link>
+                <BotonesTarjeta producto={p} compacto={isMobile} />
+                </div>
               )
             })}
           </div>

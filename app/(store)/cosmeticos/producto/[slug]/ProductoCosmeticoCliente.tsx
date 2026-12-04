@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import ReactMarkdown from 'react-markdown'
 import CosmeticosHeader from '@/components/store/cosmeticos/CosmeticosHeader'
 import ProductoVideos from '@/components/store/producto/ProductoVideos'
@@ -41,7 +42,8 @@ export default function ProductoCosmeticoCliente({ producto }: { producto: Produ
   const [cantidad, setCantidad] = useState(1)
   const [agregado, setAgregado] = useState(false)
   const [mounted, setMounted] = useState(false)
-  const { agregarItem } = useCartStore()
+  const { agregarItem, asegurarItem } = useCartStore()
+  const router = useRouter()
   const isMobile = useIsMobile()
 
   const variantesIniciales = (producto.producto_variantes || []).slice().sort((a, b) => a.posicion - b.posicion)
@@ -118,6 +120,23 @@ export default function ProductoCosmeticoCliente({ producto }: { producto: Produ
     }
     setAgregado(true)
     setTimeout(() => setAgregado(false), 2000)
+  }
+
+  // "Comprar": el carrito queda con al menos la cantidad elegida (sin sumarla a lo que ya había) y va al checkout
+  function handleComprar() {
+    if (!producto || agotado || varianteAgotada) return
+    const piezas = Math.max(1, Math.min(cantidad, stockEfectivo))
+    asegurarItem({
+      id: producto.id,
+      slug: producto.slug,
+      nombre: producto.nombre,
+      marca: producto.marca,
+      precio: precioEfectivo,
+      imagen: imagenes[0] ? miniatura(imagenes[0]) : '',
+      tipo: 'cosmetico',
+      ...(variante ? { varianteId: variante.id, varianteNombre: variante.tipo ? `${variante.tipo}: ${variante.nombre}` : variante.nombre } : {}),
+    }, piezas)
+    router.push('/checkout')
   }
 
   const tabs = ['Descripción', 'Ingredientes', 'Cómo usar', 'Reseñas']
@@ -227,10 +246,16 @@ export default function ProductoCosmeticoCliente({ producto }: { producto: Produ
                 <p style={{ fontSize: '12px', color: '#AAA', margin: 0 }}>{varianteAgotada && !agotado ? 'Elige otra variante disponible' : 'Este producto no está disponible por el momento'}</p>
               </div>
             ) : (
-              <button onClick={handleAgregar}
-                style={{ padding: '20px', background: agregado ? 'var(--sage-deep)' : 'var(--black)', color: 'var(--bg-cream)', border: 'none', fontSize: '13px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.3s', borderRadius: '2px' }}>
-                {agregado ? '✓ Agregado al carrito' : '+ Agregar al carrito'}
-              </button>
+              <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', gap: '12px' }}>
+                <button type="button" onClick={handleAgregar}
+                  style={{ flex: 1, padding: '20px 12px', background: agregado ? 'var(--sage-deep)' : 'white', color: agregado ? 'var(--bg-cream)' : 'var(--black)', border: `1px solid ${agregado ? 'var(--sage-deep)' : 'var(--black)'}`, fontSize: '13px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', transition: 'background 0.3s', borderRadius: '2px', whiteSpace: 'nowrap' }}>
+                  {agregado ? '✓ Agregado al carrito' : '+ Agregar al carrito'}
+                </button>
+                <button type="button" onClick={handleComprar}
+                  style={{ flex: 1, padding: '20px 12px', background: 'var(--black)', color: 'var(--bg-cream)', border: '1px solid var(--black)', fontSize: '13px', letterSpacing: '0.2em', textTransform: 'uppercase', fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', borderRadius: '2px', whiteSpace: 'nowrap' }}>
+                  Comprar ahora
+                </button>
+              </div>
             )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

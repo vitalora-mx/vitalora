@@ -8,11 +8,13 @@ import { miniatura } from '@/lib/imagenes'
 import Paginacion, { desplazarA } from '@/components/store/Paginacion'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
 import { soloMouse } from '@/lib/hover'
+import { BotonesTarjeta, stockDe, type VarianteCompra } from '@/components/store/producto/BotonesCompra'
 
 interface Producto {
   id: number; slug: string; marca: string; categoria: string; nombre: string
   precio: number; precio_original: number | null; tag: string; stock: number
   producto_imagenes: { url: string; url_miniatura?: string | null; posicion: number }[]
+  producto_variantes?: VarianteCompra[] | null
 }
 
 interface Props {
@@ -177,23 +179,23 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: isMobile ? '12px' : '24px' }}>
-            {productosPagina.map(producto => (
-              <Link key={producto.id} href={`/cosmeticos/producto/${producto.slug}`} style={{ textDecoration: 'none' }}>
-                <div style={{ cursor: 'pointer', background: 'white', borderRadius: '4px', overflow: 'hidden', border: '1px solid #E8E0D5', transition: 'transform 0.3s, box-shadow 0.3s' }}
+            {productosPagina.map(producto => { const agotado = stockDe(producto) <= 0; return (
+                <div key={producto.id} style={{ display: 'flex', flexDirection: 'column', background: 'white', borderRadius: '4px', overflow: 'hidden', border: '1px solid #E8E0D5', transition: 'transform 0.3s, box-shadow 0.3s' }}
                   onPointerEnter={soloMouse(e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(0,0,0,0.1)'; const pri = e.currentTarget.querySelector('.prod-img-principal') as HTMLElement | null; const sec = e.currentTarget.querySelector('.prod-img-secundaria') as HTMLElement | null; if (sec) { if (pri) pri.style.opacity = '0'; sec.style.opacity = '1' } })}
-                  onPointerLeave={soloMouse(e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; const pri = e.currentTarget.querySelector('.prod-img-principal') as HTMLElement | null; const sec = e.currentTarget.querySelector('.prod-img-secundaria') as HTMLElement | null; if (sec) { if (pri) pri.style.opacity = producto.stock === 0 ? '0.45' : '1'; sec.style.opacity = '0' } })}>
+                  onPointerLeave={soloMouse(e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none'; const pri = e.currentTarget.querySelector('.prod-img-principal') as HTMLElement | null; const sec = e.currentTarget.querySelector('.prod-img-secundaria') as HTMLElement | null; if (sec) { if (pri) pri.style.opacity = agotado ? '0.45' : '1'; sec.style.opacity = '0' } })}>
+                  <Link href={`/cosmeticos/producto/${producto.slug}`} style={{ textDecoration: 'none', display: 'block', flex: 1 }}>
                   <div style={{ aspectRatio: '1', background: '#F5F0E8', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', overflow: 'hidden' }}>
-                      {producto.precio_original && producto.precio_original > producto.precio && producto.stock !== 0 && (
+                      {producto.precio_original && producto.precio_original > producto.precio && !agotado && (
                         <div style={{ position: 'absolute', top: isMobile ? '10px' : '12px', right: isMobile ? '10px' : '12px', width: isMobile ? '46px' : '54px', height: isMobile ? '46px' : '54px', borderRadius: '50%', background: 'var(--gold)', color: 'white', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', lineHeight: 1, zIndex: 3, boxShadow: '0 2px 8px rgba(0,0,0,0.12)' }}>
                           <div style={{ fontSize: isMobile ? '15px' : '17px', fontWeight: 600 }}>-{Math.round(((producto.precio_original - producto.precio) / producto.precio_original) * 100)}%</div>
                           <div style={{ fontSize: '7px', letterSpacing: '0.14em', marginTop: '3px', fontWeight: 600 }}>DESC</div>
                         </div>
                       )}
-                    {producto.stock === 0 && <div style={{ position: 'absolute', top: '12px', left: '12px', padding: '5px 12px', background: '#C0392B', color: 'white', fontSize: '10px', letterSpacing: '0.1em', borderRadius: '2px', zIndex: 3, fontWeight: 700, textTransform: 'uppercase' }}>Agotado</div>}
+                    {agotado && <div style={{ position: 'absolute', top: '12px', left: '12px', padding: '5px 12px', background: '#C0392B', color: 'white', fontSize: '10px', letterSpacing: '0.1em', borderRadius: '2px', zIndex: 3, fontWeight: 700, textTransform: 'uppercase' }}>Agotado</div>}
                     {getImagen(producto) ? (
                       <>
-                        <img src={getImagen(producto)!} alt={producto.nombre} loading="lazy" decoding="async" className="prod-img-principal" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', opacity: producto.stock === 0 ? 0.45 : 1, filter: producto.stock === 0 ? 'grayscale(60%)' : 'none', transition: 'opacity 0.4s ease' }} />
-                        {getSegundaImagen(producto) && producto.stock !== 0 && (
+                        <img src={getImagen(producto)!} alt={producto.nombre} loading="lazy" decoding="async" className="prod-img-principal" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', opacity: agotado ? 0.45 : 1, filter: agotado ? 'grayscale(60%)' : 'none', transition: 'opacity 0.4s ease' }} />
+                        {getSegundaImagen(producto) && !agotado && (
                           <img src={getSegundaImagen(producto)!} alt={producto.nombre} loading="lazy" decoding="async" className="prod-img-secundaria" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', opacity: 0, transition: 'opacity 0.4s ease' }} />
                         )}
                       </>
@@ -202,7 +204,7 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
                     )}
                   </div>
                   <div style={{ padding: isMobile ? '12px' : '16px' }}>
-                    {producto.tag && producto.stock !== 0 && <div style={{ display: 'inline-block', marginBottom: '8px', padding: '4px 10px', background: 'var(--gold)', color: 'white', fontSize: '10px', letterSpacing: '0.1em', borderRadius: '2px' }}>{producto.tag}</div>}
+                    {producto.tag && !agotado && <div style={{ display: 'inline-block', marginBottom: '8px', padding: '4px 10px', background: 'var(--gold)', color: 'white', fontSize: '10px', letterSpacing: '0.1em', borderRadius: '2px' }}>{producto.tag}</div>}
                     <div style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--gold)', marginBottom: '6px' }}>{producto.marca}</div>
                     <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: isMobile ? '15px' : '16px', fontWeight: 500, color: '#0E0E0E', marginBottom: '8px', lineHeight: 1.4 }}>{producto.nombre}</h3>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
@@ -217,12 +219,14 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
                             </span>
                           )}
                       </div>
-                      {!isMobile && <span style={{ padding: '8px 16px', background: '#0E0E0E', color: 'white', fontSize: '11px', letterSpacing: '0.1em', borderRadius: '2px' }}>+ Agregar</span>}
                     </div>
                   </div>
+                  </Link>
+                  <div style={{ padding: isMobile ? '0 12px 12px' : '0 16px 16px', marginTop: 'auto' }}>
+                    <BotonesTarjeta producto={producto} compacto={isMobile} />
+                  </div>
                 </div>
-              </Link>
-            ))}
+            ) })}
           </div>
         )}
 

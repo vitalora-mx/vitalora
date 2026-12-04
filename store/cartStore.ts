@@ -33,7 +33,11 @@ function claveItem(id: number, varianteId?: number | null): string {
 interface CartStore {
   items: CartItem[]
   isOpen: boolean
-  agregarItem: (item: Omit<CartItem, 'cantidad'>) => void
+  // abrir: false = agrega sin abrir el carrito lateral (botón "Agregar" de las listas)
+  agregarItem: (item: Omit<CartItem, 'cantidad'>, opciones?: { abrir?: boolean }) => void
+  // Botón "Comprar": deja la línea con al menos `cantidad` piezas sin duplicarla ni abrir el carrito
+  asegurarItem: (item: Omit<CartItem, 'cantidad'>, cantidad: number) => void
+  cantidadDe: (id: number, varianteId?: number | null) => number
   quitarItem: (id: number, varianteId?: number | null) => void
   actualizarCantidad: (id: number, cantidad: number, varianteId?: number | null) => void
   vaciarCarrito: () => void
@@ -48,7 +52,8 @@ export const useCartStore = create<CartStore>()(
     (set, get) => ({
       items: [],
       isOpen: false,
-      agregarItem: (item) => {
+      agregarItem: (item, opciones) => {
+        const abrir = opciones?.abrir !== false
         // Suplementos pausados (lib/tienda.ts): no se agregan al carrito
         if (!productoVisible(item)) return
         const items = get().items
@@ -59,14 +64,29 @@ export const useCartStore = create<CartStore>()(
             items: items.map(i =>
               claveItem(i.id, i.varianteId) === clave ? { ...i, cantidad: i.cantidad + 1 } : i
             ),
-            isOpen: true,
+            ...(abrir ? { isOpen: true } : {}),
           })
         } else {
           set({
             items: [...items, { ...item, cantidad: 1 }],
-            isOpen: true,
+            ...(abrir ? { isOpen: true } : {}),
           })
         }
+      },
+      asegurarItem: (item, cantidad) => {
+        if (!productoVisible(item)) return
+        const minimo = Math.max(1, Math.floor(cantidad))
+        const items = get().items
+        const clave = claveItem(item.id, item.varianteId)
+        const existe = items.find(i => claveItem(i.id, i.varianteId) === clave)
+        if (!existe) set({ items: [...items, { ...item, cantidad: minimo }] })
+        else if (existe.cantidad < minimo) {
+          set({ items: items.map(i => claveItem(i.id, i.varianteId) === clave ? { ...i, cantidad: minimo } : i) })
+        }
+      },
+      cantidadDe: (id, varianteId) => {
+        const clave = claveItem(id, varianteId)
+        return get().items.find(i => claveItem(i.id, i.varianteId) === clave)?.cantidad ?? 0
       },
       quitarItem: (id, varianteId) => {
         const clave = claveItem(id, varianteId)

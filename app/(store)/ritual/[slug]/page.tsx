@@ -36,7 +36,7 @@ async function obtenerVideo(slug: string) {
 
   const { data: relaciones } = await supabase
     .from('ritual_video_productos')
-    .select('posicion, productos(*, producto_imagenes(*))')
+    .select('posicion, productos(*, producto_imagenes(*), producto_variantes(*, variante_imagenes(*)))')
     .eq('video_id', video.id)
     .order('posicion', { ascending: true })
 

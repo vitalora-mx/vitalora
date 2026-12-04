@@ -6,17 +6,18 @@ import Link from 'next/link'
 import RitualHeader from '@/components/store/ritual/RitualHeader'
 import Footer from '@/components/store/Footer'
 import LoraChat from '@/components/store/LoraChat'
-import { useCartStore } from '@/store/cartStore'
 import { miniatura } from '@/lib/imagenes'
 import { soloMouse } from '@/lib/hover'
+import { BotonesTarjeta, stockDe, type VarianteCompra } from '@/components/store/producto/BotonesCompra'
 
 const SAGE = '#A8B5A0'
 
 interface ProductoImagen { url: string; url_miniatura?: string | null; posicion: number }
 interface Producto {
   id: number; slug: string; nombre: string; marca: string; tipo: string
-  precio: number; precio_original: number | null
+  precio: number; precio_original: number | null; stock: number
   producto_imagenes: ProductoImagen[]
+  producto_variantes?: VarianteCompra[] | null
 }
 interface Video {
   id: number; slug: string; titulo: string; descripcion: string
@@ -28,23 +29,10 @@ interface Video {
 export default function RitualVideoCliente({ video }: { video: Video }) {
   const isMobile = useIsMobile()
   const [acordeonAbierto, setAcordeonAbierto] = useState(true)
-  const { agregarItem } = useCartStore()
 
   function getImagen(p: Producto): string {
     const imgs = p.producto_imagenes?.slice().sort((a, b) => a.posicion - b.posicion)
     return imgs?.[0] ? miniatura(imgs[0]) : ''  // miniatura: tarjeta y carrito la muestran chica
-  }
-
-  function handleAgregar(p: Producto) {
-    agregarItem({
-      id: p.id,
-      slug: p.slug,
-      nombre: p.nombre,
-      marca: p.marca,
-      precio: p.precio,
-      imagen: getImagen(p),
-      tipo: (p.tipo === 'suplemento' ? 'suplemento' : 'cosmetico'),
-    })
   }
 
   function urlProducto(p: Producto): string {
@@ -101,11 +89,13 @@ export default function RitualVideoCliente({ video }: { video: Video }) {
                       <div>
                         <div style={{ fontSize: '10px', letterSpacing: '0.2em', textTransform: 'uppercase', color: SAGE, marginBottom: '4px' }}>{p.marca}</div>
                         <div style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '17px', color: '#E8E4DA' }}>{p.nombre}</div>
-                        <div style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '16px', fontWeight: 600, color: '#E8E4DA', marginTop: '2px' }}>${p.precio.toLocaleString()} MXN</div>
+                        <div style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '16px', fontWeight: 600, color: '#E8E4DA', marginTop: '2px' }}>${p.precio.toLocaleString()} MXN{stockDe(p) <= 0 && <span style={{ marginLeft: '10px', fontFamily: 'inherit', fontSize: '10px', letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 700, color: '#E8A598' }}>Agotado</span>}</div>
                       </div>
-                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                        <Link href={urlProducto(p)} style={{ padding: '10px 18px', border: '1px solid #E8E4DA', borderRadius: '100px', color: '#E8E4DA', textDecoration: 'none', fontSize: '11px', letterSpacing: '0.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Ver detalle</Link>
-                        <button onClick={() => handleAgregar(p)} style={{ padding: '10px 18px', background: SAGE, color: '#0E0E0E', border: 'none', borderRadius: '100px', cursor: 'pointer', fontSize: '11px', letterSpacing: '0.1em', textTransform: 'uppercase', fontFamily: 'inherit', whiteSpace: 'nowrap', fontWeight: 600 }}>+ Agregar</button>
+                      <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flex: isMobile ? '1 1 100%' : '0 0 auto' }}>
+                        <Link href={urlProducto(p)} style={{ minHeight: '44px', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', padding: '10px 18px', border: '1px solid #E8E4DA', borderRadius: '100px', color: '#E8E4DA', textDecoration: 'none', fontSize: '11px', letterSpacing: '0.1em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>Ver detalle</Link>
+                        <div style={{ flex: isMobile ? 1 : undefined, width: isMobile ? undefined : '230px' }}>
+                          <BotonesTarjeta producto={p} tema="oscuro" compacto={isMobile} apilado={false} />
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -121,13 +111,14 @@ export default function RitualVideoCliente({ video }: { video: Video }) {
               <h2 style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '28px', color: '#E8E4DA', textAlign: 'center', margin: '0 0 32px' }}>Productos</h2>
               <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(3, 1fr)', gap: isMobile ? '12px' : '24px' }}>
                 {video.productos.map(p => (
-                  <Link key={p.id} href={urlProducto(p)} style={{ textDecoration: 'none' }}>
-                    <div style={{ cursor: 'pointer', background: '#161616', borderRadius: '4px', overflow: 'hidden', border: '1px solid rgba(168,181,160,0.15)', transition: 'transform 0.3s, box-shadow 0.3s' }}
+                    <div key={p.id} style={{ display: 'flex', flexDirection: 'column', background: '#161616', borderRadius: '4px', overflow: 'hidden', border: '1px solid rgba(168,181,160,0.15)', transition: 'transform 0.3s, box-shadow 0.3s' }}
                       onPointerEnter={soloMouse(e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 12px 40px rgba(0,0,0,0.5)' })}
                       onPointerLeave={soloMouse(e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' })}>
-                      <div style={{ aspectRatio: '1', background: '#F5F0E8', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                      <Link href={urlProducto(p)} style={{ textDecoration: 'none', display: 'block', flex: 1 }}>
+                      <div style={{ aspectRatio: '1', background: '#F5F0E8', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
+                        {stockDe(p) <= 0 && <div style={{ position: 'absolute', top: '10px', left: '10px', padding: '4px 10px', background: '#C0392B', color: 'white', fontSize: '10px', letterSpacing: '0.1em', borderRadius: '2px', zIndex: 2, fontWeight: 700, textTransform: 'uppercase' }}>Agotado</div>}
                         {getImagen(p) ? (
-                          <img src={getImagen(p)} alt={p.nombre} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                          <img src={getImagen(p)} alt={p.nombre} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain', opacity: stockDe(p) <= 0 ? 0.45 : 1, filter: stockDe(p) <= 0 ? 'grayscale(60%)' : 'none' }} />
                         ) : (
                           <div style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '32px', color: 'rgba(0,0,0,0.2)' }}>V</div>
                         )}
@@ -137,8 +128,11 @@ export default function RitualVideoCliente({ video }: { video: Video }) {
                         <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '16px', fontWeight: 500, color: '#E8E4DA', marginBottom: '8px', lineHeight: 1.4 }}>{p.nombre}</h3>
                         <span style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '18px', fontWeight: 600, color: '#E8E4DA' }}>${p.precio.toLocaleString()} MXN</span>
                       </div>
+                      </Link>
+                      <div style={{ padding: isMobile ? '0 12px 12px' : '0 16px 16px', marginTop: 'auto' }}>
+                        <BotonesTarjeta producto={p} tema="oscuro" compacto={isMobile} />
+                      </div>
                     </div>
-                  </Link>
                 ))}
               </div>
             </>
