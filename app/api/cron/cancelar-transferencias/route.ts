@@ -7,6 +7,7 @@ import { recordarEntregasPendientes } from '@/lib/recordatorio-entrega'
 import { acreditarGananciasVencidas } from '@/lib/rewards-ganancias'
 import { liberarPuntosDePedidosSinPago } from '@/lib/rewards-canje'
 import { liberarPrimeraCompra } from '@/lib/primera-compra'
+import { iniciarCorrida, terminarCorrida, textoError } from '@/lib/cron-corridas'
 
 // Hasta 40 consultas de rastreo, una tras otra (límite de Skydropx: 2 por segundo)
 export const maxDuration = 300
@@ -23,6 +24,9 @@ export async function GET(request: Request) {
   if (!cronAutorizado(request)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
+
+  // Deja constancia de la corrida en cron_corridas (si falla, el cron sigue igual)
+  const corrida = await iniciarCorrida('cancelar-transferencias')
 
   try {
     const supabaseAdmin = createServiceClient()
@@ -89,7 +93,7 @@ export async function GET(request: Request) {
       rewards = { error: 'acreditación de Rewards falló' }
     }
 
-    return NextResponse.json({
+    const resumen = {
       rastreo,
       recordatorios,
       rewards,
@@ -101,9 +105,12 @@ export async function GET(request: Request) {
       abandonados: abandonados.length,
       idsAbandonados: abandonados,
       pendientesConPagoEnMP: conPago,
-    })
+    }
+    await terminarCorrida(corrida, { ok: true, resumen })
+    return NextResponse.json(resumen)
   } catch (err) {
     console.error('Error en cron de limpieza de pedidos:', err)
+    await terminarCorrida(corrida, { ok: false, error: textoError(err) })
     return NextResponse.json({ error: 'Error interno' }, { status: 500 })
   }
 }

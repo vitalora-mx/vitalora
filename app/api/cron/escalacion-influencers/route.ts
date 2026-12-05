@@ -3,6 +3,7 @@ import { enviarCorreo } from '@/lib/enviar-correo'
 import { NextResponse } from 'next/server'
 import { cronAutorizado } from '@/lib/cron-auth'
 import { PROGRAMA_EMBAJADORAS_ACTIVO } from '@/lib/inscripciones'
+import { iniciarCorrida, terminarCorrida, textoError } from '@/lib/cron-corridas'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -20,9 +21,14 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
 
+  // Deja constancia de la corrida en cron_corridas (si falla, el cron sigue igual)
+  const corrida = await iniciarCorrida('escalacion-influencers')
+
   // Programa suspendido: no se mandan correos ni se pausan códigos
   if (!PROGRAMA_EMBAJADORAS_ACTIVO) {
-    return NextResponse.json({ ok: true, omitido: 'Programa de embajadoras suspendido' })
+    const resumen = { ok: true, omitido: 'Programa de embajadoras suspendido' }
+    await terminarCorrida(corrida, { ok: true, resumen })
+    return NextResponse.json(resumen)
   }
 
   try {
@@ -40,7 +46,9 @@ export async function GET(request: Request) {
       .in('estado', ['aprobado', 'pausado'])
 
     if (!influencers || influencers.length === 0) {
-      return NextResponse.json({ ok: true, mensaje: 'No hay influencers que revisar.', resumen })
+      const respuesta = { ok: true, mensaje: 'No hay influencers que revisar.', resumen }
+      await terminarCorrida(corrida, { ok: true, resumen: respuesta })
+      return NextResponse.json(respuesta)
     }
 
     // Traer todas las comisiones pendientes sin pago vinculado
@@ -119,10 +127,12 @@ export async function GET(request: Request) {
       }
     }
 
+    await terminarCorrida(corrida, { ok: true, resumen: { ok: true, resumen } })
     return NextResponse.json({ ok: true, resumen })
 
   } catch (err) {
     console.error('Error en cron de escalación:', err)
+    await terminarCorrida(corrida, { ok: false, error: textoError(err) })
     return NextResponse.json({ error: 'Error al procesar el cron' }, { status: 500 })
   }
 }
