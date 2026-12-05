@@ -2,16 +2,26 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { filtroPorPalabras } from '@/lib/busqueda'
+import { miniatura } from '@/lib/imagenes'
 
 interface Producto {
   id: number; slug: string; nombre: string; marca: string; categoria: string; tipo: string
   precio: number; precio_original: number | null
   stock: number; sku: string | null; codigo_barras: string | null; tag: string
-  producto_imagenes: { id: number; url: string; posicion: number }[]
+  producto_imagenes: { id: number; url: string; url_miniatura?: string | null; posicion: number }[]
   producto_videos: { id: number; youtube_url: string; titulo: string; posicion: number }[]
 }
 
 type FiltroStock = 'todos' | 'agotados' | 'por_agotarse'
+
+// Imagen principal: la de menor posicion (la API las trae sin orden)
+function imagenPrincipal(p: Producto) {
+  return (p.producto_imagenes || []).reduce<Producto['producto_imagenes'][number] | null>(
+    (min, img) => (!min || img.posicion < min.posicion ? img : min), null)
+}
+
+// Orden alfabetico en español, sin distinguir mayusculas ni acentos
+const compararNombre = new Intl.Collator('es', { sensitivity: 'base', numeric: true }).compare
 
 // Cambios pendientes de la edicion rapida: { [id]: { precio, stock } }
 interface CambioPendiente { precio?: number; stock?: number }
@@ -128,7 +138,7 @@ export default function AdminProductosPage() {
         (stockReal >= 1 && stockReal <= 2)
       const porBusqueda = !coincide || coincide(p.nombre, p.marca, p.sku, p.codigo_barras)
       return porStock && porBusqueda
-    })
+    }).sort((a, b) => compararNombre(a.nombre || '', b.nombre || '') || a.id - b.id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productos, busqueda, filtroStock, cambios])
 
@@ -192,10 +202,11 @@ export default function AdminProductosPage() {
             const stockVal = valorStock(p)
             const precioVal = valorPrecio(p)
             const modificado = !!cambios[p.id]
+            const principal = imagenPrincipal(p)
             return (
             <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 20px', background: modificado ? '#FFFDF5' : 'white', borderRadius: '8px', border: `1px solid ${modificado ? '#E8D080' : '#E5E5E5'}` }}>
               <div style={{ width: '64px', height: '64px', borderRadius: '8px', background: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, overflow: 'hidden', border: '1px solid #EEE' }}>
-                {p.producto_imagenes?.[0] ? <img src={p.producto_imagenes[0].url} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: '24px', color: '#CCC' }}>V</span>}
+                {principal ? <img src={miniatura(principal)} alt="" loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <span style={{ fontSize: '24px', color: '#CCC' }}>V</span>}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
