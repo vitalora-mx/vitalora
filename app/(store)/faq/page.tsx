@@ -12,6 +12,8 @@ import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 interface FAQ {
   pregunta: string
   respuesta: string
+  // Línea opcional con enlace interno, debajo de la respuesta
+  enlace?: { antes: string; texto: string; href: string }
 }
 
 interface Seccion {
@@ -64,7 +66,7 @@ const secciones: Seccion[] = [
     preguntas: [
       { pregunta: '¿Cuánto cuesta el envío?', respuesta: 'El costo de envío es de $99 MXN para compras menores a $1,000 MXN. En compras iguales o mayores a $1,000 MXN el envío es completamente gratis a cualquier parte de México (excepto zonas extendidas, que tienen un cargo adicional de $200 MXN).' },
       { pregunta: '¿Cuánto tarda en llegar mi pedido?', respuesta: 'El tiempo estimado de entrega es de 3 a 7 días hábiles a cualquier parte de la República Mexicana, dependiendo de tu ubicación (en zonas extendidas puede tardar algunos días más).' },
-      { pregunta: '¿Cómo puedo rastrear mi pedido?', respuesta: 'Una vez que tu pedido sea enviado, recibirás un correo electrónico con tu número de guía de rastreo. También puedes consultar el estado de tu pedido y número de guía en la sección "Mis Pedidos" de tu cuenta.' },
+      { pregunta: '¿Cómo puedo rastrear mi pedido?', respuesta: 'Una vez que tu pedido sea enviado, recibirás un correo electrónico con tu número de guía de rastreo. También puedes consultar el estado de tu pedido y número de guía en la sección "Mis Pedidos" de tu cuenta.', enlace: { antes: '¿No encuentras el correo de tu guía? ', texto: 'Pide que te reenviemos el enlace de seguimiento', href: '/seguimiento' } },
       { pregunta: '¿Qué paquetería utilizan?', respuesta: 'Enviamos con paqueterías nacionales (Estafeta, DHL, FedEx o Paquetexpress), según la zona de entrega. Cuando tu pedido salga, te enviaremos por correo la paquetería y el número de guía para rastrearlo.' },
       { pregunta: '¿Realizan envíos a toda la República Mexicana?', respuesta: 'Sí, realizamos envíos a cualquier dirección dentro de la República Mexicana, incluyendo zonas rurales y extendidas (en zonas extendidas se agrega un cargo de $200 MXN, que se muestra en el checkout antes de pagar, y la entrega puede tardar algunos días más).' },
       { pregunta: '¿Qué es una zona extendida?', respuesta: 'Son localidades fuera de las rutas habituales de las paqueterías, como comunidades rurales, rancherías o zonas de difícil acceso; la paquetería cobra un recargo por llegar ahí. Si tu código postal está en zona extendida, se agrega un cargo adicional de $200 MXN, incluso si tu compra tiene envío gratis, y la entrega puede tardar algunos días más. El cargo se muestra en el checkout antes de pagar.' },
@@ -190,6 +192,11 @@ export default function FAQPage() {
               {preguntaAbierta === i && (
                 <div style={{ padding: '0 24px 20px', borderTop: '1px solid var(--line)' }}>
                   <p style={{ fontSize: '14px', lineHeight: 1.8, color: 'var(--text-muted)', marginTop: '16px' }}>{faq.respuesta}</p>
+                  {faq.enlace && (
+                    <p style={{ fontSize: '14px', lineHeight: 1.8, color: 'var(--text-muted)', marginTop: '8px' }}>
+                      {faq.enlace.antes}<Link href={faq.enlace.href} style={{ color: 'var(--gold)' }}>{faq.enlace.texto}</Link>.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

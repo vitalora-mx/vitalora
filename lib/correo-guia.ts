@@ -6,6 +6,7 @@ import { Resend } from 'resend'
 import { createServiceClient } from '@/lib/supabase/service'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { linkRastreo } from '@/lib/guia-cliente'
+import { crearEnlaceSeguimiento } from '@/lib/seguimiento'
 
 export { linkRastreo }
 
@@ -26,6 +27,8 @@ export async function enviarCorreoGuia(pedidoId: number): Promise<{ ok: true } |
   const numeroPedido = formatearNumeroPedido(pedido.id)
   const paqueteria = escapar(pedido.paqueteria)
   const guia = escapar(pedido.numero_guia)
+  // Enlace a la página de seguimiento (sirve sin cuenta). Si no se pudo crear, el correo sale sin él.
+  const seguimiento = await crearEnlaceSeguimiento(pedido.id, 'correo_guia')
 
   const html = `
 <!DOCTYPE html>
@@ -54,7 +57,12 @@ export async function enviarCorreoGuia(pedidoId: number): Promise<{ ok: true } |
     <div style="text-align:center;margin-bottom:24px;">
       <a href="${escapar(link)}" target="_blank" style="display:inline-block;background:#0E0E0E;color:#C9A961;text-decoration:none;padding:16px 36px;border-radius:4px;font-size:15px;font-weight:600;letter-spacing:0.05em;">Rastrear mi pedido</a>
     </div>
-
+${seguimiento ? `
+    <div style="text-align:center;margin:-8px 0 24px;">
+      <a href="${escapar(seguimiento)}" target="_blank" style="display:inline-block;background:white;color:#0E0E0E;text-decoration:none;padding:12px 28px;border:1px solid #C9A961;border-radius:4px;font-size:14px;font-weight:600;letter-spacing:0.03em;">Ver el seguimiento en Vitalora</a>
+      <p style="margin:10px 0 0;font-family:Arial,sans-serif;font-size:12px;color:#888;line-height:1.5;">Ahí verás cada paso de tu envío. Guarda este correo: el enlace es personal.</p>
+    </div>
+` : ''}
     <div style="background:#FFF9F0;border:1px solid #E8D5B0;border-radius:6px;padding:16px;">
       <p style="font-size:13px;color:#8B6914;line-height:1.6;margin:0;text-align:center;">
         El rastreo se activa en cuanto la paquetería reciba tu paquete; puede tardar unas horas en aparecer. Si el enlace no carga, copia tu número de guía y pégalo en la página de ${paqueteria}.

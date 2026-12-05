@@ -7,6 +7,8 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import FormularioResena from '@/components/store/producto/FormularioResena'
 import { formatearNumeroPedido } from '@/lib/utils'
 import { estadoPedidoCliente, envioCliente, puedeResenar } from '@/lib/estado-cliente'
+import LineaTiempoEnvio from '@/components/LineaTiempoEnvio'
+import type { LineaTiempo } from '@/lib/linea-tiempo'
 import { REWARDS_LANZADO } from '@/lib/rewards-config'
 import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
@@ -18,6 +20,7 @@ interface Pedido {
   nombre: string; apellido: string; calle: string; numero: string; ciudad: string
   estado_dir: string; cp: string; numero_guia: string | null; tiene_factura: boolean
   paqueteria?: string | null; guia_url_rastreo?: string | null; envio_estado?: string | null; entregado_at?: string | null; canceladoPorCliente?: boolean
+  seguimiento?: LineaTiempo | null
   created_at: string; pedido_items: { producto_id: number; nombre: string; marca: string; precio: number; cantidad: number }[]
 }
 
@@ -508,6 +511,8 @@ export default function CuentaPage() {
                         )}
                       </div>
                     ))}
+                    {/* Renglón de guía y factura: solo si hay algo que mostrar (sin una línea divisoria vacía) */}
+                    {(envio || p.tiene_factura) && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #EEE' }}>
                       {envio && (
                         <div style={{ fontSize: '12px', color: '#4A6B4A', lineHeight: 1.6, overflowWrap: 'anywhere' }}>
@@ -525,6 +530,12 @@ export default function CuentaPage() {
                         </>
                       )}
                     </div>
+                    )}
+                    {p.seguimiento && (
+                      <div style={{ marginTop: '16px', ...(envio || p.tiene_factura ? {} : { paddingTop: '16px', borderTop: '1px solid #EEE' }) }}>
+                        <LineaTiempoEnvio linea={p.seguimiento} paqueteria={p.paqueteria} />
+                      </div>
+                    )}
                   </div>
                   )
                 })}
