@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { filtroPorPalabras } from '@/lib/busqueda'
 import { miniatura } from '@/lib/imagenes'
+import { compararNombre } from '@/lib/orden'
 
 interface Producto {
   id: number; slug: string; nombre: string; marca: string; categoria: string; tipo: string
@@ -20,8 +21,7 @@ function imagenPrincipal(p: Producto) {
     (min, img) => (!min || img.posicion < min.posicion ? img : min), null)
 }
 
-// Orden alfabetico en español, sin distinguir mayusculas ni acentos
-const compararNombre = new Intl.Collator('es', { sensitivity: 'base', numeric: true }).compare
+// Orden alfabetico en español, sin distinguir mayusculas ni acentos (el mismo de la tienda)
 
 // Cambios pendientes de la edicion rapida: { [id]: { precio, stock } }
 interface CambioPendiente { precio?: number; stock?: number }

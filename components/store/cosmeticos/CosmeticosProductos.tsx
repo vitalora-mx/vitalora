@@ -9,34 +9,34 @@ import Paginacion, { desplazarA } from '@/components/store/Paginacion'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
 import { soloMouse } from '@/lib/hover'
 import { BotonesTarjeta, stockDe, type VarianteCompra } from '@/components/store/producto/BotonesCompra'
+import { compararNombre, mismoNombre, ordenarProductos, OPCIONES_ORDEN, type OrdenProductos } from '@/lib/orden'
 
 interface Producto {
   id: number; slug: string; marca: string; categoria: string; nombre: string
-  precio: number; precio_original: number | null; tag: string; stock: number
+  precio: number; precio_original: number | null; tag: string; stock: number; created_at?: string | null
   producto_imagenes: { url: string; url_miniatura?: string | null; posicion: number }[]
   producto_variantes?: VarianteCompra[] | null
 }
 
 interface Props {
   rutinaActiva: string
-  marcaActiva: string
-  setMarcaActiva: (m: string) => void
+  marcaURL?: string | null
   productosIniciales?: Producto[]
 }
 
-export default function CosmeticosProductos({ rutinaActiva, productosIniciales }: Props) {
+export default function CosmeticosProductos({ rutinaActiva, marcaURL, productosIniciales }: Props) {
   const router = useRouter()
   const [busqueda, setBusqueda] = useState('')
   const [paginaActual, setPaginaActual] = useState(1)
   const [productos, setProductos] = useState<Producto[]>(productosIniciales || [])
   const [marcas, setMarcas] = useState<string[]>(
     productosIniciales && productosIniciales.length > 0
-      ? ([...new Set(productosIniciales.map(p => p.marca))].sort() as string[])
+      ? ([...new Set(productosIniciales.map(p => p.marca))].sort(compararNombre) as string[])
       : []
   )
   const [marcasSeleccionadas, setMarcasSeleccionadas] = useState<string[]>([])
   const [dropdownOpen, setDropdownOpen] = useState(false)
-  const [orden, setOrden] = useState('relevancia')
+  const [orden, setOrden] = useState<OrdenProductos>('nombre')
   const [loading, setLoading] = useState(!productosIniciales || productosIniciales.length === 0)
   const dropdownRef = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile()
@@ -51,7 +51,7 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
       const data = await res.json()
       if (Array.isArray(data)) {
         setProductos(data)
-        const marcasUnicas = [...new Set(data.map((p: Producto) => p.marca))].sort() as string[]
+        const marcasUnicas = [...new Set(data.map((p: Producto) => p.marca))].sort(compararNombre) as string[]
         setMarcas(marcasUnicas)
       }
       setLoading(false)
@@ -68,21 +68,33 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
   }, [])
 
   function toggleMarca(marca: string) {
+    setMarcaSinProductos(false)
     setMarcasSeleccionadas(prev => prev.includes(marca) ? prev.filter(m => m !== marca) : [...prev, marca])
   }
 
-  function limpiarMarcas() { setMarcasSeleccionadas([]) }
+  function limpiarMarcas() { setMarcaSinProductos(false); setMarcasSeleccionadas([]) }
+
+  // Marca de la URL (?marca=anua): se compara sin mayúsculas, acentos, espacios ni signos.
+  // Si cambia la URL (otro clic en el menú "Marcas"), reemplaza la selección; se aplica en cuanto hay lista de marcas.
+  const marcaObjetivo = marcaURL || ''
+  // Si la marca de la URL no tiene productos activos se muestra un aviso en lugar del catálogo completo,
+  // hasta que la persona cambie el filtro de marcas.
+  const [marcaAplicada, setMarcaAplicada] = useState('')
+  const [marcaSinProductos, setMarcaSinProductos] = useState(false)
+  if (marcaObjetivo !== marcaAplicada && (marcaObjetivo === '' || !loading)) {
+    const coinciden = marcaObjetivo ? marcas.filter(m => mismoNombre(m, marcaObjetivo)) : []
+    setMarcaAplicada(marcaObjetivo)
+    setMarcasSeleccionadas(coinciden)
+    setMarcaSinProductos(marcaObjetivo !== '' && coinciden.length === 0)
+  }
 
   useEffect(() => { setPaginaActual(1) }, [rutinaActiva, marcasSeleccionadas, orden])
 
-  let productosFiltrados = productos.filter(p => {
+  const productosFiltrados = marcaSinProductos ? [] : ordenarProductos(productos.filter(p => {
     const porRutina = rutinaActiva === 'Todas' || p.categoria === rutinaActiva
     const porMarca = marcasSeleccionadas.length === 0 || marcasSeleccionadas.includes(p.marca)
     return porRutina && porMarca
-  })
-
-  if (orden === 'precio-asc') productosFiltrados.sort((a, b) => a.precio - b.precio)
-  if (orden === 'precio-desc') productosFiltrados.sort((a, b) => b.precio - a.precio)
+  }), orden, p => stockDe(p) <= 0)
 
   const PRODUCTOS_POR_PAGINA = 20
   const totalPaginas = Math.max(1, Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA))
@@ -148,10 +160,8 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
           <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? '10px' : '16px' }}>
             {SUPLEMENTOS_ACTIVO && !isMobile && <Link href="/suplementos" style={{ padding: '8px 20px', border: '1px solid var(--gold)', borderRadius: '100px', color: 'var(--gold)', textDecoration: 'none', fontSize: '11px', letterSpacing: '0.15em', textTransform: 'uppercase', fontWeight: 500 }}>Suplementos →</Link>}
             {!isMobile && <span style={{ fontSize: '12px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#6B6B6B' }}>Ordenar:</span>}
-            <select value={orden} onChange={e => setOrden(e.target.value)} style={{ padding: isMobile ? '8px 12px' : '8px 16px', border: '1px solid #E8E0D5', borderRadius: '100px', background: 'white', fontSize: isMobile ? '11px' : '12px', color: '#2C2C2C', fontFamily: 'inherit', cursor: 'pointer', outline: 'none' }}>
-              <option value="relevancia">Relevancia</option>
-              <option value="precio-asc">Precio: Menor a Mayor</option>
-              <option value="precio-desc">Precio: Mayor a Menor</option>
+            <select value={orden} onChange={e => setOrden(e.target.value as OrdenProductos)} aria-label="Ordenar productos" style={{ padding: isMobile ? '8px 12px' : '8px 16px', border: '1px solid #E8E0D5', borderRadius: '100px', background: 'white', fontSize: isMobile ? '11px' : '12px', color: '#2C2C2C', fontFamily: 'inherit', cursor: 'pointer', outline: 'none' }}>
+              {OPCIONES_ORDEN.map(o => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
             </select>
           </div>
         </div>
@@ -175,7 +185,7 @@ export default function CosmeticosProductos({ rutinaActiva, productosIniciales }
         ) : productosFiltrados.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '80px', color: '#6B6B6B' }}>
             <div style={{ fontFamily: 'var(--font-italiana), serif', fontSize: '32px', marginBottom: '16px', color: 'var(--gold)' }}>✦</div>
-            <p>No hay productos en esta categoría todavía.</p>
+            <p>{marcaSinProductos ? 'No hay productos de esta marca por ahora.' : 'No hay productos en esta categoría todavía.'}</p>
           </div>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(4, 1fr)', gap: isMobile ? '12px' : '24px' }}>

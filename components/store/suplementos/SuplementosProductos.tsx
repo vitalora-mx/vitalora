@@ -7,10 +7,11 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { miniatura } from '@/lib/imagenes'
 import Paginacion, { desplazarA } from '@/components/store/Paginacion'
 import { soloMouse } from '@/lib/hover'
+import { compararNombre, ordenarProductos, OPCIONES_ORDEN, type OrdenProductos } from '@/lib/orden'
 
 interface Producto {
   id: number; slug: string; marca: string; categoria: string; nombre: string
-  precio: number; precio_original: number | null; tag: string; descripcion: string; stock: number
+  precio: number; precio_original: number | null; tag: string; descripcion: string; stock: number; created_at?: string | null
   producto_imagenes: { url: string; url_miniatura?: string | null; posicion: number }[]
 }
 
@@ -26,17 +27,17 @@ export default function SuplementosProductos({ categoriaActiva, productosInicial
   const [productos, setProductos] = useState<Producto[]>(productosIniciales || [])
   const [marcas, setMarcas] = useState<string[]>(
     productosIniciales && productosIniciales.length > 0
-      ? ([...new Set(productosIniciales.map(p => p.marca))].sort() as string[])
+      ? ([...new Set(productosIniciales.map(p => p.marca))].sort(compararNombre) as string[])
       : []
   )
   const [categorias, setCategorias] = useState<string[]>(
     productosIniciales && productosIniciales.length > 0
-      ? ([...new Set(productosIniciales.map(p => p.categoria))].sort() as string[])
+      ? ([...new Set(productosIniciales.map(p => p.categoria))].sort(compararNombre) as string[])
       : []
   )
   const [marcasSeleccionadas, setMarcasSeleccionadas] = useState<string[]>([])
   const [categoriasSeleccionadas, setCategoriasSeleccionadas] = useState<string[]>([])
-  const [orden, setOrden] = useState('relevancia')
+  const [orden, setOrden] = useState<OrdenProductos>('nombre')
   const [loading, setLoading] = useState(!productosIniciales || productosIniciales.length === 0)
   const [marcasOpen, setMarcasOpen] = useState(false)
   const [catsOpen, setCatsOpen] = useState(false)
@@ -53,8 +54,8 @@ export default function SuplementosProductos({ categoriaActiva, productosInicial
       const data = await res.json()
       if (Array.isArray(data)) {
         setProductos(data)
-        setMarcas([...new Set(data.map((p: Producto) => p.marca))].sort() as string[])
-        setCategorias([...new Set(data.map((p: Producto) => p.categoria))].sort() as string[])
+        setMarcas([...new Set(data.map((p: Producto) => p.marca))].sort(compararNombre) as string[])
+        setCategorias([...new Set(data.map((p: Producto) => p.categoria))].sort(compararNombre) as string[])
       }
       setLoading(false)
     }
@@ -76,15 +77,12 @@ export default function SuplementosProductos({ categoriaActiva, productosInicial
 
   useEffect(() => { setPaginaActual(1) }, [categoriaActiva, marcasSeleccionadas, categoriasSeleccionadas, orden])
 
-  let productosFiltrados = productos.filter(p => {
+  const productosFiltrados = ordenarProductos(productos.filter(p => {
     const porMarca = marcasSeleccionadas.length === 0 || marcasSeleccionadas.includes(p.marca)
     const porCat = categoriasSeleccionadas.length === 0 || categoriasSeleccionadas.includes(p.categoria)
     const porCatActiva = categoriaActiva === 'Todas' || p.categoria === categoriaActiva
     return porMarca && porCat && porCatActiva
-  })
-
-  if (orden === 'precio-asc') productosFiltrados.sort((a, b) => a.precio - b.precio)
-  if (orden === 'precio-desc') productosFiltrados.sort((a, b) => b.precio - a.precio)
+  }), orden, p => (p.stock || 0) <= 0)
 
   const PRODUCTOS_POR_PAGINA = 20
   const totalPaginas = Math.max(1, Math.ceil(productosFiltrados.length / PRODUCTOS_POR_PAGINA))
@@ -179,10 +177,8 @@ export default function SuplementosProductos({ categoriaActiva, productosInicial
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             {!isMobile && <Link href="/cosmeticos" style={{ padding: '8px 20px', border: '1px solid #6B8F6B', borderRadius: '8px', color: '#6B8F6B', textDecoration: 'none', fontSize: '13px', fontWeight: 500 }}>Ver Cosméticos →</Link>}
-            <select value={orden} onChange={e => setOrden(e.target.value)} style={{ padding: isMobile ? '8px 12px' : '8px 16px', border: '1px solid #DDD', borderRadius: '8px', background: 'white', fontSize: isMobile ? '12px' : '13px', color: '#333', fontFamily: 'inherit', cursor: 'pointer', outline: 'none' }}>
-              <option value="relevancia">Relevancia</option>
-              <option value="precio-asc">Precio: Menor a Mayor</option>
-              <option value="precio-desc">Precio: Mayor a Menor</option>
+            <select value={orden} onChange={e => setOrden(e.target.value as OrdenProductos)} aria-label="Ordenar productos" style={{ padding: isMobile ? '8px 12px' : '8px 16px', border: '1px solid #DDD', borderRadius: '8px', background: 'white', fontSize: isMobile ? '12px' : '13px', color: '#333', fontFamily: 'inherit', cursor: 'pointer', outline: 'none' }}>
+              {OPCIONES_ORDEN.map(o => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
             </select>
           </div>
         </div>

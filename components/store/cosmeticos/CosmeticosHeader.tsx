@@ -10,17 +10,31 @@ import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
 
 const CarritoDrawer = dynamic(() => import('@/components/store/CarritoDrawer'), { ssr: false })
 
-const marcas = [
-  'Abib', 'Anua', 'Celimax', 'COSRX', "D'ALBA", 'Dr Althea',
-  'Elizavecca', 'Eqqual Berry', 'Mary & May', 'Medicube',
-  'Mixsoon', 'Nineless', 'Numbuzin', 'Purito', 'Rootree',
-  'Round Lab', 'Skin1004', 'Tocobo', 'Unleashia',
-]
+// Menú "Marcas": solo las marcas con productos activos, A → Z (/api/tienda/marcas).
+// Se piden la primera vez que se abre el menú y se reutilizan mientras la pestaña siga abierta.
+let marcasEnMemoria: string[] | null = null
 
 export default function CosmeticosHeader() {
   const router = useRouter()
   const [busqueda, setBusqueda] = useState('')
   const [marcasOpen, setMarcasOpen] = useState(false)
+  const [marcas, setMarcas] = useState<string[] | null>(marcasEnMemoria)
+  const [errorMarcas, setErrorMarcas] = useState(false)
+
+  function abrirMarcas() {
+    const abrir = !marcasOpen
+    setMarcasOpen(abrir)
+    if (!abrir || marcas) return
+    setErrorMarcas(false)
+    fetch('/api/tienda/marcas')
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then((data: unknown) => {
+        if (!Array.isArray(data)) throw new Error('respuesta inválida')
+        marcasEnMemoria = data as string[]
+        setMarcas(marcasEnMemoria)
+      })
+      .catch(() => setErrorMarcas(true))
+  }
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [mounted, setMounted] = useState(false)
   const { totalItems, abrirCarrito } = useCartStore()
@@ -65,13 +79,18 @@ export default function CosmeticosHeader() {
           ) : (
             <nav style={{ display: 'flex', gap: '32px', alignItems: 'center' }}>
               <div style={{ position: 'relative' }}>
-                <button onClick={() => setMarcasOpen(!marcasOpen)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#2C2C2C', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button onClick={abrirMarcas} aria-expanded={marcasOpen} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '13px', letterSpacing: '0.1em', textTransform: 'uppercase', color: '#2C2C2C', fontFamily: 'inherit', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   Marcas <span style={{ fontSize: '10px' }}>▼</span>
                 </button>
                 {marcasOpen && (
                   <div style={{ position: 'absolute', top: '100%', left: 0, marginTop: '12px', background: 'white', border: '1px solid #E8E0D5', borderRadius: '4px', padding: '16px', boxShadow: '0 20px 60px rgba(0,0,0,0.12)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 32px', minWidth: '320px', zIndex: 200 }}>
-                    {marcas.map((marca) => (
-                      <Link key={marca} href={`/cosmeticos?marca=${marca.toLowerCase()}`} onClick={() => setMarcasOpen(false)} style={{ fontSize: '13px', color: '#2C2C2C', textDecoration: 'none', padding: '6px 0', borderBottom: '1px solid #F5F0E8' }}>
+                    {!marcas && (
+                      <span style={{ gridColumn: '1 / -1', fontSize: '13px', color: '#6B6B6B', padding: '6px 0' }}>
+                        {errorMarcas ? 'No se pudieron cargar las marcas.' : 'Cargando marcas…'}
+                      </span>
+                    )}
+                    {marcas?.map((marca) => (
+                      <Link key={marca} href={`/cosmeticos?marca=${encodeURIComponent(marca.toLowerCase())}`} onClick={() => setMarcasOpen(false)} style={{ fontSize: '13px', color: '#2C2C2C', textDecoration: 'none', padding: '6px 0', borderBottom: '1px solid #F5F0E8' }}>
                         {marca}
                       </Link>
                     ))}

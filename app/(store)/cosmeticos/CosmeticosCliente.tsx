@@ -18,9 +18,10 @@ interface Producto {
 function CosmeticosContenido({ productosIniciales }: { productosIniciales: Producto[] }) {
   const searchParams = useSearchParams()
   const categoriaURL = searchParams.get('categoria')
+  // /cosmeticos?marca=anua (menú "Marcas" del encabezado): deja esa marca marcada en el filtro
+  const marcaURL = searchParams.get('marca')
 
   const [rutinaActiva, setRutinaActiva] = useState(categoriaURL || 'Todas')
-  const [marcaActiva, setMarcaActiva] = useState('Todas')
 
   useEffect(() => {
     if (categoriaURL) {
@@ -35,8 +36,7 @@ function CosmeticosContenido({ productosIniciales }: { productosIniciales: Produ
       <CosmeticosRutinas rutinaActiva={rutinaActiva} setRutinaActiva={setRutinaActiva} />
       <CosmeticosProductos
         rutinaActiva={rutinaActiva}
-        marcaActiva={marcaActiva}
-        setMarcaActiva={setMarcaActiva}
+        marcaURL={marcaURL}
         productosIniciales={productosIniciales}
       />
       <Footer />

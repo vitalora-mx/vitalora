@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { productoVisible } from '@/lib/tienda'
 import { palabrasDe, textoDe, coincideTodas } from '@/lib/busqueda'
 import { expandirSinonimos } from '@/lib/sinonimos'
+import { compararNombre } from '@/lib/orden'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -70,6 +71,6 @@ export async function GET(req: NextRequest) {
 
   const ordenados = (completos || [])
     .filter(productoVisible)
-    .sort((a, b) => (rango.get(a.id)! - rango.get(b.id)!) || String(a.nombre).localeCompare(String(b.nombre), 'es'))
+    .sort((a, b) => (rango.get(a.id)! - rango.get(b.id)!) || compararNombre(String(a.nombre), String(b.nombre)) || a.id - b.id)
   return NextResponse.json(ordenados)
 }
