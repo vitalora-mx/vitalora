@@ -131,3 +131,9 @@ body {
 /* Pestañas de Mi cuenta: se deslizan de lado en celular sin mostrar la barra de desplazamiento */
 .pestanas-cuenta { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .pestanas-cuenta::-webkit-scrollbar { display: none; }
+
+/* Buscador de los encabezados (components/store/BuscadorCabecera.tsx):
+   color del texto de ayuda según el tema y sin la ✕ propia del navegador (lleva la suya) */
+.buscador-cabecera::placeholder { color: var(--buscador-ayuda); opacity: 1; }
+.buscador-cabecera::-webkit-search-cancel-button,
+.buscador-cabecera::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }

@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react'
 import { useCartStore } from '@/store/cartStore'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
+import BuscadorCabecera, { BotonLupa, PanelBuscador, useBuscadorMovil } from '@/components/store/BuscadorCabecera'
 
 const CarritoDrawer = dynamic(() => import('@/components/store/CarritoDrawer'), { ssr: false })
 
@@ -20,8 +21,14 @@ export default function RitualHeader() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const isMobile = useIsMobile()
   const { totalItems, abrirCarrito } = useCartStore()
+  const buscador = useBuscadorMovil(() => setMenuAbierto(false))
 
   useEffect(() => { setMounted(true) }, [])
+
+  function alternarMenu() {
+    setMenuAbierto(!menuAbierto)
+    buscador.cerrar()
+  }
 
   return (
     <>
@@ -47,7 +54,7 @@ export default function RitualHeader() {
 
           {/* Izquierda: menú ☰ (celular) o nav (computadora) */}
           {isMobile ? (
-            <button type="button" onClick={() => setMenuAbierto(!menuAbierto)} aria-label="Menú" aria-expanded={menuAbierto} style={{ ...TACTIL, background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA' }}>
+            <button type="button" onClick={alternarMenu} aria-label="Menú" aria-expanded={menuAbierto} style={{ ...TACTIL, background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA' }}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                 {menuAbierto ? <path d="M18 6 6 18M6 6l12 12"/> : <><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></>}
               </svg>
@@ -68,9 +75,15 @@ export default function RitualHeader() {
 
           {/* Iconos derecha */}
           <div style={{ display: 'flex', gap: isMobile ? '0' : '16px', alignItems: 'center', justifyContent: 'flex-end' }}>
-            <Link href="/cuenta" style={isMobile ? { ...TACTIL, color: '#E8E4DA' } : { color: '#E8E4DA', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Mi cuenta">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            </Link>
+            {/* En celular la cuenta queda solo en el menú ☰ (como en Cosméticos y Suplementos): con la lupa no caben tres iconos junto al logo */}
+            {isMobile
+              ? <BotonLupa abierto={buscador.abierto} onClick={buscador.alternar} color="#E8E4DA" style={TACTIL} />
+              : <BuscadorCabecera variante="barra" tema="ritual" />}
+            {!isMobile && (
+              <Link href="/cuenta" style={{ color: '#E8E4DA', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Mi cuenta">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </Link>
+            )}
             <button onClick={abrirCarrito} aria-label="Carrito" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#E8E4DA', position: 'relative', ...(isMobile ? TACTIL : { padding: '4px' }) }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
               {mounted && totalItems() > 0 && (
@@ -83,9 +96,17 @@ export default function RitualHeader() {
 
         </div>
 
+        {/* Buscador abierto con la lupa (celular) */}
+        {isMobile && (
+          <PanelBuscador abierto={buscador.abierto} tema="ritual" borde="rgba(168,181,160,0.15)" inputRef={buscador.inputRef} onBuscar={buscador.cerrar} onCerrar={buscador.cerrar} />
+        )}
+
         {/* Menú desplegable (celular) */}
         {isMobile && menuAbierto && (
           <nav style={{ borderTop: '1px solid rgba(168,181,160,0.15)', padding: '4px 20px 12px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '10px 0 6px' }}>
+              <BuscadorCabecera variante="movil" tema="ritual" onBuscar={() => setMenuAbierto(false)} />
+            </div>
             <Link href="/cosmeticos" onClick={() => setMenuAbierto(false)} style={ENLACE_MENU}>Cosméticos</Link>
             {SUPLEMENTOS_ACTIVO && <Link href="/suplementos" onClick={() => setMenuAbierto(false)} style={ENLACE_MENU}>Suplementos</Link>}
             <Link href="/ritual" onClick={() => setMenuAbierto(false)} style={{ ...ENLACE_MENU, color: SAGE, fontWeight: 500 }}>Ritual</Link>

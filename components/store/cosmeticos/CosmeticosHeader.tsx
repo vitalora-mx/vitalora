@@ -3,10 +3,10 @@
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import { useCartStore } from '@/store/cartStore'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
+import BuscadorCabecera, { BotonLupa, PanelBuscador, useBuscadorMovil } from '@/components/store/BuscadorCabecera'
 
 const CarritoDrawer = dynamic(() => import('@/components/store/CarritoDrawer'), { ssr: false })
 
@@ -15,8 +15,6 @@ const CarritoDrawer = dynamic(() => import('@/components/store/CarritoDrawer'), 
 let marcasEnMemoria: string[] | null = null
 
 export default function CosmeticosHeader() {
-  const router = useRouter()
-  const [busqueda, setBusqueda] = useState('')
   const [marcasOpen, setMarcasOpen] = useState(false)
   const [marcas, setMarcas] = useState<string[] | null>(marcasEnMemoria)
   const [errorMarcas, setErrorMarcas] = useState(false)
@@ -39,8 +37,14 @@ export default function CosmeticosHeader() {
   const [mounted, setMounted] = useState(false)
   const { totalItems, abrirCarrito } = useCartStore()
   const isMobile = useIsMobile()
+  const buscador = useBuscadorMovil(() => setMenuAbierto(false))
 
   useEffect(() => { setMounted(true) }, [])
+
+  function alternarMenu() {
+    setMenuAbierto(!menuAbierto)
+    buscador.cerrar()
+  }
 
   return (
     <>
@@ -71,7 +75,7 @@ export default function CosmeticosHeader() {
 
           {/* Izquierda: nav (desktop) o hamburguesa (movil) */}
           {isMobile ? (
-            <button onClick={() => setMenuAbierto(!menuAbierto)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2C2C2C', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Menú">
+            <button onClick={alternarMenu} aria-expanded={menuAbierto} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2C2C2C', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Menú">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
                 {menuAbierto ? <path d="M18 6 6 18M6 6l12 12"/> : <><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></>}
               </svg>
@@ -110,12 +114,9 @@ export default function CosmeticosHeader() {
 
           {/* Iconos derecha */}
           <div style={{ display: 'flex', gap: isMobile ? '14px' : '16px', alignItems: 'center', justifyContent: 'flex-end' }}>
-            {!isMobile && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid #E8E0D5', borderRadius: '100px', padding: '8px 16px', background: '#F9F5F0' }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6B6B" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></svg>
-                <input placeholder="Buscar..." value={busqueda} onChange={e => setBusqueda(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && busqueda.trim().length >= 2) router.push('/buscar?q=' + encodeURIComponent(busqueda.trim())) }} style={{ border: 'none', background: 'none', outline: 'none', fontSize: '13px', color: '#2C2C2C', width: '120px', fontFamily: 'inherit' }} />
-              </div>
-            )}
+            {isMobile
+              ? <BotonLupa abierto={buscador.abierto} onClick={buscador.alternar} color="#2C2C2C" />
+              : <BuscadorCabecera variante="barra" tema="blanco" />}
             {!isMobile && (
               <Link href="/cuenta" style={{ color: '#2C2C2C', padding: '4px', display: 'flex', alignItems: 'center' }} aria-label="Mi cuenta">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -133,9 +134,17 @@ export default function CosmeticosHeader() {
 
         </div>
 
+        {/* Buscador abierto con la lupa (celular) */}
+        {isMobile && (
+          <PanelBuscador abierto={buscador.abierto} tema="blanco" borde="#E8E0D5" inputRef={buscador.inputRef} onBuscar={buscador.cerrar} onCerrar={buscador.cerrar} />
+        )}
+
         {/* Menu desplegable movil */}
         {isMobile && menuAbierto && (
           <nav style={{ borderTop: '1px solid #E8E0D5', padding: '8px 16px 16px', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '8px 0 4px' }}>
+              <BuscadorCabecera variante="movil" tema="blanco" onBuscar={() => setMenuAbierto(false)} />
+            </div>
             <Link href="/cosmeticos" onClick={() => setMenuAbierto(false)} style={{ color: '#2C2C2C', textDecoration: 'none', fontSize: '14px', letterSpacing: '0.1em', textTransform: 'uppercase', padding: '14px 0', borderBottom: '1px solid #F5F0E8' }}>Cosméticos</Link>
             {SUPLEMENTOS_ACTIVO && <Link href="/suplementos" onClick={() => setMenuAbierto(false)} style={{ color: '#2C2C2C', textDecoration: 'none', fontSize: '14px', letterSpacing: '0.1em', textTransform: 'uppercase', padding: '14px 0', borderBottom: '1px solid #F5F0E8' }}>Suplementos</Link>}
             <Link href="/ritual" onClick={() => setMenuAbierto(false)} style={{ color: '#2C2C2C', textDecoration: 'none', fontSize: '14px', letterSpacing: '0.1em', textTransform: 'uppercase', padding: '14px 0', borderBottom: '1px solid #F5F0E8' }}>Ritual</Link>
