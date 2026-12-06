@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { SUPLEMENTOS_ACTIVO, productoVisible, videoVisible } from '@/lib/tienda'
-import { REWARDS_ACTIVO, REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 
 const BASE = 'https://vitalora.com.mx'
 
@@ -13,7 +13,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...(SUPLEMENTOS_ACTIVO ? [{ url: `${BASE}/suplementos`, changeFrequency: 'daily' as const, priority: 0.9 }] : []),
     { url: `${BASE}/ritual`, changeFrequency: 'weekly', priority: 0.7 },
     { url: `${BASE}/ritual/videos`, changeFrequency: 'weekly', priority: 0.6 },
-    ...(REWARDS_ACTIVO && REWARDS_VISIBLE ? [{ url: `${BASE}/rewards`, changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
+    // /rewards solo si está visible (si no, da 404); sus términos, en cuanto está lanzado
+    ...(REWARDS_VISIBLE ? [{ url: `${BASE}/rewards`, changeFrequency: 'monthly' as const, priority: 0.6 }] : []),
+    ...(REWARDS_LANZADO ? [{ url: `${BASE}/rewards/terminos`, changeFrequency: 'yearly' as const, priority: 0.3 }] : []),
     { url: `${BASE}/nosotros`, changeFrequency: 'monthly', priority: 0.5 },
     { url: `${BASE}/contacto`, changeFrequency: 'monthly', priority: 0.4 },
     { url: `${BASE}/faq`, changeFrequency: 'monthly', priority: 0.4 },
