@@ -30,7 +30,7 @@ export default function Editorial() {
         zIndex: 2,
       }}>
         {/* Video ambient */}
-        <div style={{
+        <div data-rv="foto" style={{
           height: isMobile ? '320px' : '600px',
           position: 'relative',
           overflow: 'hidden',
@@ -75,10 +75,10 @@ export default function Editorial() {
             gap: '12px',
           }}>
             <span style={{ width: '24px', height: '1px', background: 'var(--gold)', display: 'block' }} />
-            Nuestra filosofía
+            06 / Nuestra filosofía
           </div>
 
-          <h2 style={{
+          <h2 data-rv="titulo" style={{
             fontFamily: 'var(--font-italiana), serif',
             fontSize: isMobile ? '38px' : '56px',
             lineHeight: 1.1,
@@ -94,7 +94,7 @@ export default function Editorial() {
             Solo lo mejor de Corea.
           </h2>
 
-          <p style={{
+          <p data-rv style={{
             fontSize: isMobile ? '15px' : '16px',
             lineHeight: 1.8,
             color: 'rgba(245,240,232,0.7)',
@@ -115,8 +115,9 @@ export default function Editorial() {
               { num: '02', title: 'Curaduría experta', desc: 'Elegimos solo lo mejor de cada marca.' },
               { num: '03', title: 'Las marcas que amas', desc: 'Las firmas favoritas de Corea, en un solo lugar.' },
               { num: '04', title: 'Asesoría personalizada', desc: 'Lora te ayuda a armar tu rutina ideal.' },
-            ].map((v) => (
-              <div key={v.num} style={{
+            ].map((v, i) => (
+              <div key={v.num} data-rv style={{
+                ['--rv-i' as string]: i,
                 paddingTop: '24px',
                 borderTop: '1px solid rgba(201,169,97,0.3)',
               }}>

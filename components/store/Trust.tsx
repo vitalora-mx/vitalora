@@ -65,7 +65,9 @@ export default function Trust() {
         {items.map((item, i) => (
           <div
             key={item.title}
+            data-rv
             style={{
+              ['--rv-i' as string]: i,
               textAlign: 'center',
               padding: isMobile ? '20px 12px' : '8px 28px',
               borderRight: !isMobile && i < items.length - 1 ? '1px solid var(--line)' : 'none',

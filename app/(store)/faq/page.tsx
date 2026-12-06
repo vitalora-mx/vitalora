@@ -27,12 +27,12 @@ const secciones: Seccion[] = [
     titulo: 'Sobre Vitalora',
     icono: '✦',
     preguntas: [
-      { pregunta: '¿Qué es Vitalora?', respuesta: `Vitalora es una tienda en línea mexicana especializada en cosméticos coreanos (K-Beauty) auténticos${SUPLEMENTOS_ACTIVO ? ' y suplementos alimenticios de alta pureza' : ''}. Todos nuestros productos son importados directamente y verificados para garantizar su autenticidad.` },
+      { pregunta: '¿Qué es Vitalora?', respuesta: `Vitalora es una tienda en línea mexicana especializada en cosméticos coreanos (K-Beauty) auténticos${SUPLEMENTOS_ACTIVO ? ' y suplementos alimenticios de alta pureza' : ''}. Todos nuestros productos son originales, importados de Corea.` },
       { pregunta: '¿En qué país están ubicados?', respuesta: 'Estamos ubicados en México. Operamos exclusivamente en territorio mexicano.' },
       { pregunta: '¿Hacen envíos al extranjero?', respuesta: 'No, por el momento solo realizamos envíos dentro de la República Mexicana. No ofrecemos envíos internacionales.' },
       { pregunta: '¿Sus productos son auténticos?', respuesta: SUPLEMENTOS_ACTIVO
-        ? 'Sí, el 100% de nuestros productos son auténticos e importados directamente de Corea del Sur (cosméticos) y de fabricantes certificados (suplementos). Cada producto cuenta con certificados de autenticidad y verificación de lote.'
-        : 'Sí, el 100% de nuestros productos son auténticos e importados directamente de Corea del Sur. Cada producto cuenta con certificados de autenticidad y verificación de lote.' },
+        ? 'Sí, el 100% de nuestros productos son originales: los cosméticos, importados de Corea, y los suplementos, de fabricantes certificados.'
+        : 'Sí, el 100% de nuestros productos son originales, importados de Corea.' },
       { pregunta: '¿Cómo puedo contactarlos?', respuesta: 'Puedes escribirnos a hola@vitalora.com.mx, por WhatsApp al 462 234 1282, desde vitalora.com.mx/contacto o desde el formulario de ayuda en tu cuenta. Nuestro horario de atención es de lunes a viernes de 9:00 AM a 6:00 PM.' },
     ]
   },

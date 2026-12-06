@@ -1,18 +1,22 @@
 import type { Metadata } from 'next'
 import AnnouncementBar from '@/components/store/AnnouncementBar'
 import Header from '@/components/store/Header'
-import Hero from '@/components/store/Hero'
-import Marquee from '@/components/store/Marquee'
-import Categories from '@/components/store/Categories'
-import CategoriasCarrusel from '@/components/store/CategoriasCarrusel'
 import SuplementosCarrusel from '@/components/store/SuplementosCarrusel'
 import Editorial from '@/components/store/Editorial'
 import Trust from '@/components/store/Trust'
 import Newsletter from '@/components/store/Newsletter'
 import Footer from '@/components/store/Footer'
 import LoraChat from '@/components/store/LoraChat'
+import { Portada, Franja, Categorias, Origen, Cifras, Promociones } from '@/components/store/inicio/Secciones'
+import LoNuevo from '@/components/store/inicio/LoNuevo'
+import Movimiento from '@/components/store/inicio/Movimiento'
+import '@/components/store/inicio/inicio.css'
+import { obtenerDatosInicio } from '@/lib/inicio'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
 import { OG_IMAGEN_DEFECTO } from '@/lib/compartir'
+
+// Recién llegados y cifras se leen de la base; la página se regenera cada hora
+export const revalidate = 3600
 
 export const metadata: Metadata = {
   title: { absolute: 'Vitalora — K-Beauty & Bienestar Auténtico' },
@@ -40,21 +44,26 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const datos = await obtenerDatosInicio()
   return (
-    <main>
+    <main id="inicio" className="in">
       <AnnouncementBar />
       <Header />
-      <Hero />
-      <Marquee />
-      <Categories />
-      <CategoriasCarrusel />
+      <Portada />
+      <Franja marcas={datos.marcas} />
+      <LoNuevo productos={datos.nuevos} />
+      <Categorias categorias={datos.categorias} />
       {SUPLEMENTOS_ACTIVO && <SuplementosCarrusel />}
+      <Origen />
+      <Cifras marcas={datos.marcas} productos={datos.productos} />
+      <Promociones />
       <Editorial />
       <Trust />
       <Newsletter />
       <Footer />
       <LoraChat />
+      <Movimiento />
     </main>
   )
 }
