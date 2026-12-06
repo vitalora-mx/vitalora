@@ -8,8 +8,8 @@
 //   de pausa y con "reducir movimiento" (ahí tampoco hay desvanecido).
 // - Flechas y puntos abajo a la izquierda, fuera de las imágenes (los banners traen texto dentro); en celular
 //   también se desliza con el dedo.
-// - Todas las diapositivas ocupan la misma celda: el alto no brinca al cambiar. Cada banner
-//   reserva su proporción y su imagen se descarga hasta que le toca (o es la siguiente).
+// - Todas las diapositivas miden lo mismo: todo el ancho, y el alto (inicio.css) cabe en la primera
+//   pantalla junto con los controles. La imagen de cada banner se descarga hasta que le toca (o es la siguiente).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -32,18 +32,16 @@ interface Banner {
 const TODOS: Banner[] = [
   {
     id: 'lora', desktop: '/images/hero/slide-1-desktop.webp', mobile: '/images/hero/slide-1-mobile.webp',
-    ancho: 1942, alto: 809, anchoMovil: 936, altoMovil: 1681,
+    ancho: 1942, alto: 809, anchoMovil: 936, altoMovil: 1680,
     alt: 'Vitalora — Tu rutina perfecta con ayuda de Lora',
     boton: { texto: '✦ Descubre tu rutina con Lora', lora: true, pos: ['72%', '50%'], posMovil: ['85%', '50%'] },
   },
-  {
-    id: 'cosmeticos', desktop: '/images/hero/slide-2-desktop.webp', mobile: '/images/hero/slide-2-mobile.webp',
-    ancho: 1942, alto: 809, anchoMovil: 936, altoMovil: 1681,
-    alt: 'Vitalora — Cosméticos Coreanos Auténticos',
-    boton: { texto: '✦ Ver Cosméticos Coreanos', href: '/cosmeticos', pos: ['72%', '50%'], posMovil: ['85%', '50%'] },
-  },
+  // "Cosméticos" (slide-2) quitado por ahora: su imagen de computadora mide 1717×916 y a lo ancho perdía el logo
+  // y la barra de marcas. Regresa con una versión de 1942×809 (celular 936×1681; botón '✦ Ver Cosméticos Coreanos'
+  // a /cosmeticos en 72%/50%, celular 85%/50%).
   {
     id: 'suplementos', desktop: '/images/hero/slide-3-desktop.webp', mobile: '/images/hero/slide-3-mobile.webp',
+    // OJO al reactivar suplementos: esta imagen mide 1717×916 y a lo ancho se recorta como la de cosméticos
     ancho: 1717, alto: 916, anchoMovil: 936, altoMovil: 1681,
     alt: 'Vitalora — Suplementos de Alta Pureza',
     boton: { texto: '✦ Ver Suplementos', href: '/suplementos', pos: ['72%', '50%'], posMovil: ['85%', '50%'] },
@@ -53,7 +51,7 @@ const TODOS: Banner[] = [
   // Regresa cuando haya una versión sin esa frase (ancho 1774×887, celular 936×1681).
   {
     id: 'promo', desktop: '/images/hero/slide-5-desktop.webp', mobile: '/images/hero/slide-5-mobile.webp',
-    ancho: 1942, alto: 809, anchoMovil: 936, altoMovil: 1681,
+    ancho: 1944, alto: 809, anchoMovil: 936, altoMovil: 1680,
     alt: 'Vitalora — Descuentos todo el año y 5% adicional en tu primera compra',
     promo: true,
   },
@@ -131,9 +129,7 @@ export default function Carrusel({ children }: { children: React.ReactNode }) {
           const activa = actual === n
           return (
             <Diapositiva key={b.id} n={n} total={total} activa={activa} banner={b}>
-              <div className="in-banner" style={{
-                '--in-ar': `${b.ancho} / ${b.alto}`, '--in-arn': b.ancho / b.alto, '--in-ar-m': `${b.anchoMovil} / ${b.altoMovil}`,
-              } as React.CSSProperties}>
+              <div className="in-banner">
                 {cargadas.has(n) && (
                   <picture>
                     <source media="(max-width: 768px)" srcSet={b.mobile} width={b.anchoMovil} height={b.altoMovil} />
