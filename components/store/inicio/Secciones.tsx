@@ -36,7 +36,6 @@ export function Portada() {
             />
           </div>
         </div>
-        <figcaption className="in-pie-foto"><span>Fig. 01 — Selección Vitalora</span><span>Skin1004 · Anua · Jumiso · Nineless</span></figcaption>
       </figure>
     </section>
   )
@@ -113,7 +112,6 @@ export function Origen() {
                 className={i === 0 ? undefined : `in-capa in-c${i + 1}`} />
             ))}
           </div>
-          <div className="in-pie-foto"><span>Paso a paso</span><span>Fig. 03</span></div>
         </div>
         <div className="in-pasos">
           <div className="in-pasos-linea" aria-hidden="true"><div /></div>

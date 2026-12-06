@@ -115,10 +115,6 @@
 .in-portada-foto { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 2px; background: var(--bg-cream-deep); }
 .in-portada-foto-mov { position: absolute; inset: 0; }
 .in-portada-foto img { object-fit: cover; }
-.in-pie-foto {
-  display: flex; justify-content: space-between; gap: 12px; margin-top: 12px;
-  font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-muted);
-}
 
 /* ── Franja en movimiento ────────────────────────────── */
 .in-franja { background: var(--black); overflow: hidden; padding: 26px 0; }
@@ -230,7 +226,6 @@
   .in-carrusel { --in-arriba: 106px; --in-controles: 60px; --in-proporcion: 936 / 1681; }
   .in-carrusel-celda { height: max(500px, min(calc(100cqw / (var(--in-proporcion))), calc(100svh - var(--in-arriba) - var(--in-controles)))); }
   .in-portada { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 16px; padding: 18px 20px 4px; align-items: stretch; }
-  .in-portada > figure .in-pie-foto { display: none; }
   .in-banner-boton { top: var(--in-top-m); left: var(--in-left-m); }
   .in-banner-boton .in-boton { min-height: 0; padding: 10px 18px; font-size: 10px; letter-spacing: .12em; }
   .in-carrusel-control { padding: 6px 16px 0; gap: 10px; }
@@ -241,7 +236,6 @@
   .in-portada-texto p { margin-top: 12px; font-size: 15px; line-height: 1.6; }
   .in-portada-botones { flex-direction: column; gap: 8px; margin-top: 16px; }
   .in-portada-botones .in-boton { width: 100%; min-height: 48px; }
-  .in-pie-foto span + span { display: none; }
 
   .in-franja { padding: 16px 0; }
   .in-franja-pista { font-size: 28px; }
