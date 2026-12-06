@@ -24,6 +24,8 @@ export default function BuscarCliente() {
   const searchParams = useSearchParams()
   const q = searchParams.get('q') || ''
   const [productos, setProductos] = useState<Producto[]>([])
+  // Texto corregido cuando la búsqueda tenía errores ("anau" → "Anua"); null si no hubo corrección
+  const [correccion, setCorreccion] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [mounted, setMounted] = useState(false)
   const [paginaActual, setPaginaActual] = useState(1)
@@ -36,11 +38,13 @@ export default function BuscarCliente() {
     async function buscar() {
       setLoading(true)
       setPaginaActual(1)
+      setCorreccion(null)
       if (q.trim().length < 2) { setProductos([]); setLoading(false); return }
       try {
         const res = await fetch(`/api/tienda/buscar?q=${encodeURIComponent(q)}`)
         const data = await res.json()
-        setProductos(Array.isArray(data) ? data : [])
+        setProductos(Array.isArray(data?.productos) ? data.productos : [])
+        setCorreccion(typeof data?.correccion === 'string' ? data.correccion : null)
       } catch { setProductos([]) }
       setLoading(false)
     }
@@ -75,6 +79,17 @@ export default function BuscarCliente() {
           <h1 style={{ fontFamily: 'var(--font-italiana), serif', fontSize: isMobile ? '32px' : '44px', color: 'var(--black)', lineHeight: 1.1 }}>
             {q ? `"${q}"` : 'Buscar productos'}
           </h1>
+          {!loading && correccion && productos.length > 0 && (
+            <div style={{ marginTop: '14px' }}>
+              <p style={{ fontSize: isMobile ? '18px' : '20px', color: 'var(--black)', margin: 0, fontFamily: 'var(--font-cormorant), serif' }}>
+                ¿Quisiste decir{' '}
+                <Link href={`/buscar?q=${encodeURIComponent(correccion)}`} style={{ color: 'var(--gold)', fontWeight: 600, fontStyle: 'italic', textDecoration: 'underline', textUnderlineOffset: '3px' }}>{correccion}</Link>?
+              </p>
+              <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+                No encontramos &quot;{q}&quot;, así que te mostramos los resultados de &quot;{correccion}&quot;.
+              </p>
+            </div>
+          )}
           {!loading && q.trim().length >= 2 && (
             <div ref={listaRef} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginTop: '12px' }}>
               <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: 0, flex: '1 1 auto', minWidth: 0 }}>

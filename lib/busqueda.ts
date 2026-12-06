@@ -21,6 +21,8 @@ export function normalizar(texto: unknown): string {
 export function palabrasDe(busqueda: string): string[] {
   const palabras = normalizar(busqueda)
     .split(/[\s,;:()"'¿?¡!/]+/)
+    // Sin signos pegados al inicio o al final ("axis." o "-serum"); se conservan % y + ("spf50+")
+    .map(p => p.replace(/^[^a-z0-9]+/, '').replace(/[^a-z0-9%+]+$/, ''))
     .filter(p => /[a-z0-9]/.test(p))
   return Array.from(new Set(palabras)).slice(0, MAX_PALABRAS)
 }

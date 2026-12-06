@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { productoVisible } from '@/lib/tienda'
-import { palabrasDe, textoDe, coincideTodas } from '@/lib/busqueda'
-import { expandirSinonimos } from '@/lib/sinonimos'
+import { normalizar } from '@/lib/busqueda'
+import { buscarProductos, type MarcaBuscable } from '@/lib/busqueda-tolerante'
 import { compararNombre } from '@/lib/orden'
 
 const supabase = createClient(
@@ -14,48 +14,52 @@ const supabase = createClient(
 const MAX_LARGO_BUSQUEDA = 60
 // (MAX_PALABRAS = 8 en lib/busqueda.ts; MAX_TERMINOS = 15 por palabra en lib/sinonimos.ts)
 
-// GET /api/tienda/buscar?q=texto
+// GET /api/tienda/buscar?q=texto → { productos, correccion }
 // Un producto aparece si CADA palabra (o un sinónimo suyo) está en sus campos, en cualquier orden.
-// Orden: 1) las palabras tal cual en el nombre, 2) tal cual en nombre/marca/SKU/categoría,
-// 3) con sinónimos en esos campos, 4) usando también descripción e ingredientes.
+// Las marcas se reconocen juntas, separadas o por sus alias (tabla marca_alias); si no hay
+// resultados se corrigen las palabras mal escritas y `correccion` trae el texto corregido
+// (para el "¿Quisiste decir …?" de /buscar). Detalle en lib/busqueda-tolerante.ts.
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
   const q = (searchParams.get('q') || '').trim().slice(0, MAX_LARGO_BUSQUEDA)
+  const vacio = { productos: [], correccion: null }
 
-  if (q.length < 2) {
-    return NextResponse.json([])
-  }
+  if (q.length < 2) return NextResponse.json(vacio)
 
-  const palabras = palabrasDe(q)
-  if (palabras.length === 0) return NextResponse.json([])
-  const alternativas = palabras.map(expandirSinonimos)
-
-  // Una sola consulta ligera con los campos de búsqueda de los productos activos
-  const { data: candidatos, error: err1 } = await supabase
-    .from('productos')
-    .select('id, nombre, marca, sku, categoria, tipo, descripcion, ingredientes')
-    .eq('activo', true)
-    .or('archivado.is.null,archivado.eq.false')
+  // Una sola consulta ligera con los campos de búsqueda de los productos activos, y los alias
+  const [{ data: candidatos, error: err1 }, { data: alias, error: errAlias }] = await Promise.all([
+    supabase
+      .from('productos')
+      .select('id, nombre, marca, sku, categoria, tipo, descripcion, ingredientes')
+      .eq('activo', true)
+      .or('archivado.is.null,archivado.eq.false'),
+    supabase.from('marca_alias').select('alias, marcas(nombre)'),
+  ])
 
   if (err1) {
     console.error('Error en búsqueda:', err1)
     return NextResponse.json({ error: 'Error en la búsqueda' }, { status: 500 })
   }
+  // Sin alias la búsqueda sigue funcionando (solo no reconoce esos nombres)
+  if (errAlias) console.error('Búsqueda: no se pudieron leer los alias de marca:', errAlias)
 
-  // Las palabras tal cual se escribieron van antes que las coincidencias por sinónimo
-  const exactas = palabras.map(p => [p])
-  const rango = new Map<number, number>()
-  for (const p of (candidatos || []).filter(productoVisible)) {
-    const nombre = textoDe(p.nombre)
-    const principal = textoDe(p.nombre, p.marca, p.sku, p.categoria)
-    if (coincideTodas(exactas, nombre)) rango.set(p.id, 0)
-    else if (coincideTodas(exactas, principal)) rango.set(p.id, 1)
-    else if (coincideTodas(alternativas, principal)) rango.set(p.id, 2)
-    else if (coincideTodas(alternativas, textoDe(principal, p.descripcion, p.ingredientes))) rango.set(p.id, 3)
+  const visibles = (candidatos || []).filter(productoVisible)
+
+  // Marcas de los productos visibles, cada una con sus alias
+  const marcas = new Map<string, MarcaBuscable>()
+  for (const p of visibles) {
+    const nombre = String(p.marca || '').trim()
+    if (nombre && !marcas.has(normalizar(nombre))) marcas.set(normalizar(nombre), { nombre, alias: [] })
+  }
+  for (const a of (alias || []) as { alias: string; marcas: { nombre: string } | { nombre: string }[] | null }[]) {
+    const marca = Array.isArray(a.marcas) ? a.marcas[0] : a.marcas
+    const destino = marca && marcas.get(normalizar(String(marca.nombre).trim()))
+    if (destino) destino.alias.push(a.alias)
   }
 
+  const { rango, correccion } = buscarProductos(q, visibles, Array.from(marcas.values()))
   const ids = Array.from(rango.keys())
-  if (ids.length === 0) return NextResponse.json([])
+  if (ids.length === 0) return NextResponse.json(vacio)
 
   // Traer los productos completos (con imagenes y variantes) de los ids encontrados
   const { data: completos, error: err2 } = await supabase
@@ -69,8 +73,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Error en la búsqueda' }, { status: 500 })
   }
 
-  const ordenados = (completos || [])
+  const productos = (completos || [])
     .filter(productoVisible)
     .sort((a, b) => (rango.get(a.id)! - rango.get(b.id)!) || compararNombre(String(a.nombre), String(b.nombre)) || a.id - b.id)
-  return NextResponse.json(ordenados)
+  return NextResponse.json({ productos, correccion })
 }
