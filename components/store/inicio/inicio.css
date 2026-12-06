@@ -3,7 +3,7 @@
    - Sin movimiento por defecto: todo se ve completo y quieto.
    - Aparecer al bajar y cifras que cuentan: components/store/inicio/Movimiento.tsx
      (IntersectionObserver; solo marca .rv-oculto lo que aún no está en pantalla).
-   - Profundidad, sección fija de categorías, fotos que cambian por paso y palabras que cruzan:
+   - Profundidad y fotos que cambian por paso:
      animaciones ligadas al desplazamiento (animation-timeline), solo si el navegador las
      conoce Y la persona no pidió "reducir movimiento". Sin ellas la página queda normal.
    ============================================================ */
@@ -43,9 +43,59 @@
 }
 @media (hover: hover) { .in-enlace:hover { color: var(--in-oro-texto); border-color: var(--in-oro-texto); } }
 
+/* ── Carrusel de portada (Carrusel.tsx) ─────────────── */
+.in-carrusel { position: relative; }
+/* Todas las diapositivas en la misma celda: el alto es el de la más alta y no brinca */
+.in-carrusel-celda { display: grid; touch-action: pan-y; }
+.in-diapositiva { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; }
+.in-diapositiva.activa { opacity: 1; visibility: visible; }
+.in-diapositiva-banner { align-self: center; }
+/* En computadora el banner nunca pasa del alto de la pantalla (menos encabezado y flechas): si no cabe a lo ancho, se angosta */
+.in-banner {
+  position: relative; aspect-ratio: var(--in-ar); background: var(--bg-cream-deep); overflow: hidden;
+  width: min(100%, calc((100svh - 270px) * var(--in-arn))); margin-inline: auto;
+}
+.in-banner > picture img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.in-banner-boton { position: absolute; top: var(--in-top); left: var(--in-left); transform: translate(-50%, -50%); z-index: 10; }
+.in-banner-boton .in-boton { box-shadow: 0 8px 30px rgba(0,0,0,.2); }
+.in-carrusel-control {
+  max-width: 1400px; margin: 0 auto; padding: 14px 40px 0;
+  display: flex; align-items: center; gap: 20px;
+}
+.in-carrusel-cuenta { font-family: var(--font-italiana), serif; font-size: 18px; letter-spacing: .08em; color: var(--black); font-variant-numeric: tabular-nums; }
+.in-carrusel-cuenta i { font-style: normal; color: var(--in-oro-texto); margin: 0 .2em; }
+.in-carrusel-puntos { display: flex; align-items: center; gap: 4px; }
+.in-carrusel-puntos button {
+  width: 28px; height: 28px; padding: 0; border: 0; background: none; cursor: pointer; position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+.in-carrusel-puntos button::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; border-radius: 100px;
+  translate: -50% -50%; background: #CFC4B3; transition: width .4s var(--ease-out), background-color .4s ease;
+}
+.in-carrusel-puntos button.activo::after { width: 26px; background: var(--gold); }
+.in-carrusel-flechas, .in-flechas { display: flex; gap: 8px; }
+.in-carrusel-flechas button, .in-flechas button {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--black); background: transparent; color: var(--black);
+  font-size: 16px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color .25s ease, color .25s ease, opacity .25s ease, scale 160ms var(--ease-out);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.in-carrusel-flechas button:active, .in-flechas button:active:not(:disabled) { scale: .94; }
+.in-carrusel-pausa {
+  min-height: 44px; padding: 0 4px; border: 0; background: none; cursor: pointer; font-family: inherit;
+  font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--text-muted);
+  text-decoration: underline; text-underline-offset: 4px; -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) { .in-carrusel-pausa:hover { color: var(--black); } }
+.in-flechas button:disabled { opacity: .25; cursor: default; }
+@media (hover: hover) {
+  .in-carrusel-flechas button:hover, .in-flechas button:hover:not(:disabled) { background: var(--black); color: var(--bg-cream); }
+}
+
 /* ── Portada ─────────────────────────────────────────── */
 .in-portada {
-  max-width: 1400px; margin: 0 auto; padding: 56px 40px 80px;
+  max-width: 1400px; margin: 0 auto; padding: 32px 40px 24px;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: center;
 }
 .in-portada h1 {
@@ -56,7 +106,7 @@
 .in-portada h1 .in-it { font-size: 1.08em; }
 .in-portada-texto p { margin-top: 26px; max-width: 440px; font-size: 17px; line-height: 1.75; color: #4A4A4A; }
 .in-portada-botones { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
-.in-portada-foto { position: relative; height: clamp(420px, 66vh, 600px); overflow: hidden; border-radius: 2px; background: var(--bg-cream-deep); }
+.in-portada-foto { position: relative; height: clamp(400px, calc(100svh - 360px), 600px); overflow: hidden; border-radius: 2px; background: var(--bg-cream-deep); }
 .in-portada-foto-mov { position: absolute; inset: 0; }
 .in-portada-foto img { object-fit: cover; }
 .in-pie-foto {
@@ -108,18 +158,24 @@
 .in-tarjeta-precio { font-family: var(--font-cormorant), serif; font-size: 19px; font-weight: 600; color: var(--black); }
 .in-tarjeta-botones { padding: 0 16px 16px; margin-top: auto; }
 
-/* ── 02 Categorías (sin movimiento: cuadrícula en computadora, carril con el dedo en celular) ── */
+/* ── 02 Categorías: carril que solo se mueve a mano (CarrilCategorias.tsx) ── */
 .in-cats { background: var(--bg-cream-deep); padding: 104px 0; }
-.in-cats-fijo { container-type: inline-size; }
 .in-cats-cabeza {
   width: 100%; max-width: 1400px; margin: 0 auto 36px; padding: 0 40px;
   display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
 }
 .in-cats-cabeza .in-titulo { font-size: clamp(48px, 5vw, 72px); }
-.in-carril { padding: 0 40px; }
-.in-carril-pista { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; max-width: 1320px; margin: 0 auto; }
-.in-cat { display: block; text-decoration: none; color: inherit; scroll-snap-align: start; }
-.in-cat-foto { position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 2px; background: var(--bg-cream); }
+.in-cats-acciones { display: flex; align-items: center; gap: 28px; }
+/* El carril se alinea con el título y corre hasta el borde de la pantalla */
+.in-carril {
+  --in-orilla: max(40px, calc((100% - 1320px) / 2));
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--in-orilla);
+  padding: 0 var(--in-orilla) 4px; scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.in-carril::-webkit-scrollbar { display: none; }
+.in-carril-pista { display: flex; gap: 24px; width: max-content; }
+.in-cat { display: block; width: 300px; text-decoration: none; color: inherit; scroll-snap-align: start; }
+.in-cat-foto { position: relative; height: min(400px, 50vh); overflow: hidden; border-radius: 2px; background: var(--bg-cream); }
 .in-cat-foto img { object-fit: cover; transition: scale .6s var(--ease-out); }
 @media (hover: hover) { .in-cat:hover .in-cat-foto img { scale: 1.05; } }
 .in-cat-nombre { display: flex; flex-direction: column; gap: 2px; margin-top: 12px; }
@@ -127,18 +183,21 @@
 .in-cat-nombre span:last-child { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-muted); white-space: nowrap; }
 
 /* ── 03 De Seúl a tu rutina ──────────────────────────── */
-.in-origen { padding: 96px 0 56px; timeline-scope: --in-p2, --in-p3, --in-p4; view-timeline-name: --in-origen; }
-.in-gigante { overflow: clip; margin-bottom: 56px; }
-.in-gigante > div {
-  white-space: nowrap; font-family: var(--font-italiana), serif; font-size: 200px; line-height: 1;
-  color: transparent; -webkit-text-stroke: 1px var(--gold);
+.in-origen { padding: 104px 0 56px; timeline-scope: --in-p2, --in-p3, --in-p4; view-timeline-name: --in-origen; }
+.in-origen-cabeza {
+  max-width: 1400px; margin: 0 auto 48px; padding: 0 40px 24px; overflow: clip;
 }
+.in-origen-cabeza > * { max-width: 1320px; }
 .in-origen-grid {
   max-width: 1400px; margin: 0 auto; padding: 0 40px;
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; align-items: start;
 }
-.in-origen-foto-caja { position: sticky; top: calc(var(--in-cab) + 40px); }
-.in-origen-foto { position: relative; height: clamp(360px, calc(100vh - var(--in-cab) - 120px), 620px); overflow: hidden; border-radius: 2px; background: var(--bg-cream-deep); }
+.in-origen-foto-caja { position: sticky; top: calc(var(--in-cab) + 40px); width: fit-content; max-width: 100%; justify-self: center; }
+/* Las fotos de los pasos son 4:5: el recuadro tiene la misma proporción para no recortarlas */
+.in-origen-foto {
+  position: relative; height: clamp(360px, calc(100vh - var(--in-cab) - 120px), 620px); aspect-ratio: 4 / 5; max-width: 100%;
+  margin-inline: auto; overflow: hidden; border-radius: 2px; background: var(--bg-cream-deep);
+}
 .in-origen-foto img { object-fit: cover; }
 .in-capa { display: none; }
 .in-pasos { position: relative; padding-left: 40px; }
@@ -152,7 +211,6 @@
 
 /* ── 04 Cifras ───────────────────────────────────────── */
 .in-cifras { background: var(--black); color: var(--bg-cream); padding: 104px 0 112px; overflow: clip; }
-.in-cifras .in-gigante > div { color: #1F1F1F; -webkit-text-stroke: 0; font-size: 160px; }
 .in-cifras-interior { max-width: 1280px; margin: 0 auto; padding: 0 40px; }
 .in-cifras-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 36px; }
 .in-cifra { padding: 8px 40px; border-right: 1px solid #3A3A3A; }
@@ -161,23 +219,22 @@
 .in-cifra-num { font-family: var(--font-italiana), serif; font-size: 140px; line-height: 1; font-variant-numeric: tabular-nums; }
 .in-cifra-txt { margin-top: 14px; font-family: var(--font-cormorant), serif; font-style: italic; font-size: 26px; color: var(--gold); }
 
-/* ── 05 Promociones ──────────────────────────────────── */
-.in-promo { display: block; position: relative; height: 480px; overflow: hidden; border-radius: 2px; background: #F1E8DA; text-decoration: none; color: inherit; }
-.in-promo-mov { position: absolute; left: 0; right: 0; top: -14%; height: 128%; }
-.in-promo-mov img { object-fit: cover; object-position: right center; }
-.in-promo-texto { position: absolute; left: 56px; top: 50%; transform: translateY(-50%); max-width: 380px; }
-.in-promo-num { font-family: var(--font-italiana), serif; font-size: 120px; line-height: 1; color: var(--black); margin-top: 8px; }
-.in-promo-txt { font-family: var(--font-cormorant), serif; font-size: 28px; line-height: 1.25; color: var(--black); }
-.in-promo .in-boton { margin-top: 24px; }
-
 /* ── Celular ─────────────────────────────────────────── */
 @media (max-width: 768px) {
-  .in-portada { grid-template-columns: 1fr; gap: 28px; padding: 28px 20px 40px; }
+  .in-portada { grid-template-columns: 1fr; gap: 28px; padding: 28px 20px 8px; }
+  /* En celular el banner se ve completo (traen texto hasta la orilla) y centrado en el alto de la portada */
+  .in-banner { aspect-ratio: var(--in-ar-m); width: 100%; }
+  .in-banner-boton { top: var(--in-top-m); left: var(--in-left-m); }
+  .in-banner-boton .in-boton { min-height: 0; padding: 10px 18px; font-size: 10px; letter-spacing: .12em; }
+  .in-carrusel-control { padding: 10px 16px 0; gap: 10px; }
+  .in-carrusel-cuenta { display: none; }
+  .in-carrusel-puntos { gap: 0; }
+  .in-carrusel-flechas button { width: 40px; height: 40px; }
   .in-portada h1 { margin-top: 14px; font-size: clamp(42px, 12.8vw, 54px); line-height: 1.02; }
   .in-portada-texto p { margin-top: 16px; font-size: 15px; line-height: 1.65; }
   .in-portada-botones { flex-direction: column; gap: 10px; margin-top: 22px; }
   .in-portada-botones .in-boton { width: 100%; }
-  .in-portada-foto { height: 350px; }
+  .in-portada-foto { height: 280px; }
   .in-pie-foto span + span { display: none; }
 
   .in-franja { padding: 16px 0; }
@@ -200,20 +257,21 @@
   .in-cats { padding: 52px 0; }
   .in-cats-cabeza { display: block; padding: 0 20px; margin-bottom: 20px; }
   .in-cats-cabeza .in-titulo { font-size: 40px; }
+  .in-cats-acciones { display: block; }
   .in-cats-cabeza .in-enlace { display: inline-block; margin-top: 14px; }
-  .in-carril { padding: 0 20px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 20px; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .in-carril::-webkit-scrollbar { display: none; }
-  .in-carril-pista { display: flex; gap: 12px; width: max-content; max-width: none; }
+  .in-flechas { display: none; }
+  .in-carril { --in-orilla: 20px; }
+  .in-carril-pista { gap: 12px; }
   .in-cat { width: 230px; }
-  .in-cat-foto { aspect-ratio: auto; height: 300px; }
+  .in-cat-foto { height: 300px; }
   .in-cat-nombre span:first-child { font-size: 20px; }
 
-  .in-origen { padding: 56px 0 24px; }
-  .in-gigante { margin-bottom: 28px; }
-  .in-gigante > div { font-size: 96px; }
+  .in-origen { padding: 52px 0 24px; }
+  .in-origen-cabeza { margin-bottom: 20px; padding: 0 20px 4px; }
+  .in-origen-cabeza .in-titulo { font-size: 44px; }
   .in-origen-grid { grid-template-columns: 1fr; gap: 0; padding: 0 20px; }
-  .in-origen-foto-caja { position: static; padding: 0 0 14px; }
-  .in-origen-foto { height: 300px; }
+  .in-origen-foto-caja { position: static; padding: 0 0 14px; width: auto; justify-self: stretch; }
+  .in-origen-foto { height: 300px; aspect-ratio: auto; }
   .in-pasos { padding-left: 0; }
   .in-pasos-linea { display: none; }
   .in-paso { padding: 20px 0 28px; border-top: 1px solid var(--line); }
@@ -223,7 +281,6 @@
   .in-paso .in-boton { width: 100%; margin-top: 18px; }
 
   .in-cifras { padding: 56px 0 52px; }
-  .in-cifras .in-gigante > div { font-size: 80px; }
   .in-cifras-interior { padding: 0 20px; }
   .in-cifras-grid { grid-template-columns: 1fr; margin-top: 8px; }
   .in-cifra { display: flex; align-items: baseline; gap: 16px; padding: 18px 0; border-right: none; border-bottom: 1px solid #3A3A3A; }
@@ -231,12 +288,6 @@
   .in-cifra-num { font-size: 76px; }
   .in-cifra-txt { margin-top: 0; font-size: 21px; }
 
-  .in-promo { height: 460px; }
-  .in-promo-mov img { object-position: center bottom; }
-  .in-promo-texto { left: 16px; right: 16px; top: 16px; transform: none; max-width: none; background: rgba(245,240,232,.9); padding: 16px 18px 18px; border-radius: 2px; }
-  .in-promo-num { font-size: 64px; margin-top: 4px; }
-  .in-promo-txt { font-size: 20px; }
-  .in-promo .in-boton { width: 100%; margin-top: 14px; min-height: 48px; }
 }
 
 /* ============================================================
@@ -252,6 +303,8 @@
   .in-d2 { animation-delay: .26s; }
   .in-d3 { animation-delay: .4s; }
   .in-franja-pista { animation: in-pista 34s linear infinite; }
+  .in-diapositiva { transition: opacity .7s ease, visibility 0s linear .7s; }
+  .in-diapositiva.activa { transition: opacity .7s ease, visibility 0s; }
 
   /* Aparecer al bajar (Movimiento.tsx pone .rv-oculto solo a lo que aún no se ve) */
   .rv-oculto { opacity: 0; transform: translateY(56px); }
@@ -267,10 +320,6 @@
 
 @keyframes in-alejar { to { transform: translateY(14%) scale(1.08); } }
 @keyframes in-salir { to { transform: translateX(-12%); opacity: .4; } }
-@keyframes in-px { from { transform: translateY(-11%); } to { transform: translateY(11%); } }
-@keyframes in-cruza { from { transform: translateX(14%); } to { transform: translateX(-40%); } }
-@keyframes in-lado { to { transform: translateX(calc(-100% + 100cqw - 80px)); } }
-@keyframes in-lado-movil { to { transform: translateX(calc(-100% + 100cqw - 40px)); } }
 @keyframes in-funde { from { clip-path: inset(100% 0 0 0); transform: scale(1.15); } }
 @keyframes in-crece { from { transform: scaleY(0); } }
 
@@ -285,31 +334,6 @@
       animation-name: in-salir; animation-timing-function: linear; animation-fill-mode: both;
       animation-timeline: scroll(root); animation-range: 0 700px;
     }
-    /* Palabras gigantes que cruzan la pantalla */
-    .in-gigante > div {
-      animation-name: in-cruza; animation-timing-function: linear; animation-fill-mode: both;
-      animation-timeline: view(); animation-range: cover;
-    }
-    /* Fotos de promociones con profundidad */
-    .in-promo-mov {
-      animation-name: in-px; animation-timing-function: linear; animation-fill-mode: both;
-      animation-timeline: view(); animation-range: cover;
-    }
-
-    /* 02 Categorías: la sección se queda fija y las fotos avanzan de lado */
-    .in-cats { height: calc(100vh + var(--in-n, 10) * 24vh); padding: 0; view-timeline-name: --in-cats; }
-    .in-cats-fijo {
-      position: sticky; top: var(--in-cab); height: calc(100vh - var(--in-cab)); height: calc(100svh - var(--in-cab));
-      display: flex; flex-direction: column; justify-content: center; overflow: hidden;
-    }
-    .in-carril { overflow: visible; scroll-snap-type: none; }
-    .in-carril-pista {
-      display: flex; width: max-content; max-width: none; margin: 0;
-      animation-name: in-lado; animation-timing-function: linear; animation-fill-mode: both;
-      animation-timeline: --in-cats; animation-range: contain 0% contain 100%;
-    }
-    .in-cat { width: 300px; }
-    .in-cat-foto { aspect-ratio: auto; height: min(400px, 50vh); }
 
     /* 03 La foto se queda fija y cambia en cada paso; la línea dorada marca el avance */
     .in-s2 { view-timeline-name: --in-p2; }
@@ -328,11 +352,6 @@
 
     @media (max-width: 768px) {
       .in-portada-texto { animation: none; }
-      .in-cats-fijo { justify-content: center; }
-      .in-carril { overflow: visible; }
-      .in-carril-pista { animation-name: in-lado-movil; }
-      .in-cat { width: 230px; }
-      .in-cat-foto { height: min(300px, 44svh); }
       .in-origen-foto-caja { position: sticky; top: var(--in-cab); z-index: 5; background: var(--bg-cream); padding: 12px 0 14px; }
       .in-origen-foto { height: min(280px, 34svh); }
       .in-paso { min-height: 52svh; }

@@ -7,8 +7,9 @@ import Trust from '@/components/store/Trust'
 import Newsletter from '@/components/store/Newsletter'
 import Footer from '@/components/store/Footer'
 import LoraChat from '@/components/store/LoraChat'
-import { Portada, Franja, Categorias, Origen, Cifras, Promociones } from '@/components/store/inicio/Secciones'
+import { Portada, Franja, Categorias, Origen, Cifras } from '@/components/store/inicio/Secciones'
 import LoNuevo from '@/components/store/inicio/LoNuevo'
+import Carrusel from '@/components/store/inicio/Carrusel'
 import Movimiento from '@/components/store/inicio/Movimiento'
 import '@/components/store/inicio/inicio.css'
 import { obtenerDatosInicio } from '@/lib/inicio'
@@ -50,14 +51,13 @@ export default async function HomePage() {
     <main id="inicio" className="in">
       <AnnouncementBar />
       <Header />
-      <Portada />
+      <Carrusel><Portada /></Carrusel>
       <Franja marcas={datos.marcas} />
       <LoNuevo productos={datos.nuevos} />
       <Categorias categorias={datos.categorias} />
       {SUPLEMENTOS_ACTIVO && <SuplementosCarrusel />}
       <Origen />
       <Cifras marcas={datos.marcas} productos={datos.productos} />
-      <Promociones />
       <Editorial />
       <Trust />
       <Newsletter />
