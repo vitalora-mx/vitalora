@@ -51,7 +51,7 @@ export default async function HomePage() {
     <main id="inicio" className="in">
       <AnnouncementBar />
       <Header />
-      <Carrusel><Portada /></Carrusel>
+      <Carrusel marcas={datos.marcasDestacadas}><Portada /></Carrusel>
       <Franja marcas={datos.marcas} />
       <LoNuevo productos={datos.nuevos} />
       <Categorias categorias={datos.categorias} />

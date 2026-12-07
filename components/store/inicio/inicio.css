@@ -361,3 +361,60 @@
     }
   }
 }
+
+/* ── Banner "originales" (OriginalesBanner.tsx) ──────────
+   Mensaje en 3 tiempos sobre la zona lisa de la imagen: a la izquierda en computadora, arriba en celular.
+   Los tres tiempos ocupan la misma celda; cada uno entra y sale solo con CSS (sin librerías).
+   Tiempo 1: 0–5.2 s · Tiempo 2: 5.2–10 s · Tiempo 3: desde 10 s y se queda (la diapositiva dura 16 s). */
+.or-texto {
+  position: absolute; z-index: 8; left: 6%; top: 50%; transform: translateY(-50%);
+  width: min(38%, 560px); display: grid; color: #0E0E0E;
+}
+.or-tiempo { grid-area: 1 / 1; align-self: center; }
+.or-titulo { margin: 0; font-family: var(--font-italiana), serif; font-size: clamp(30px, 3.1vw, 50px); line-height: 1.12; letter-spacing: .01em; text-wrap: balance; }
+.or-titulo em { font-family: var(--font-cormorant), serif; font-style: italic; color: var(--in-oro-texto); }
+.or-sub { margin: 18px 0 0; font-family: var(--font-cormorant), serif; font-size: clamp(18px, 1.55vw, 24px); line-height: 1.5; color: #3F3F3F; text-wrap: pretty; }
+.or-marcas { list-style: none; margin: 24px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.or-marcas li {
+  padding: 7px 14px; border: 1px solid rgba(138,109,47,.45); border-radius: 100px; background: rgba(255,255,255,.55);
+  font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: #2C2C2C; white-space: nowrap;
+}
+.or-linea { display: block; width: 120px; height: 1px; margin: 22px 0 26px; background: var(--gold); transform-origin: left; }
+.or-boton { box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+
+@keyframes orEntra { from { opacity: 0; visibility: hidden; transform: translateY(14px); } to { opacity: 1; visibility: visible; transform: none; } }
+@keyframes orSale { 0%, 88% { opacity: 1; visibility: visible; transform: none; } 100% { opacity: 0; visibility: hidden; transform: translateY(-10px); } }
+@keyframes orLinea { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.or-entra { animation: orEntra .8s cubic-bezier(.2, .8, .3, 1) both; }
+.or-t1 { animation: orSale 5.2s ease both; }
+.or-t2 { animation: orSale 4.8s ease 5.2s forwards; }
+.or-linea { animation: orLinea .9s cubic-bezier(.2, .8, .3, 1) 10.6s both; }
+
+/* Reducir movimiento: un solo cuadro quieto (marcas + frase final + botón), sin la pregunta del tiempo 2 */
+@media (prefers-reduced-motion: reduce) {
+  .or-texto { display: flex; flex-direction: column; gap: 22px; }
+  .or-t2 { display: none; }
+  .or-t1 .or-titulo { font-size: clamp(22px, 2vw, 30px); }
+  .or-marcas { margin-top: 14px; }
+  .or-entra, .or-t1, .or-linea { animation: none; opacity: 1; visibility: visible; transform: none; }
+}
+
+@media (max-width: 768px) {
+  .or-texto { left: 7%; right: 7%; top: 6%; width: auto; transform: none; text-align: center; }
+  .or-titulo { font-size: clamp(25px, 7.4vw, 31px); }
+  .or-sub { margin-top: 12px; font-size: 16.5px; }
+  .or-marcas { margin-top: 16px; gap: 7px; justify-content: center; }
+  .or-marcas li { padding: 5px 10px; font-size: 10px; letter-spacing: .12em; }
+  .or-linea { margin: 16px auto 18px; transform-origin: center; }
+  .or-boton { min-height: 0; padding: 11px 22px; font-size: 11px; letter-spacing: .12em; }
+}
+@media (max-width: 768px) and (prefers-reduced-motion: reduce) {
+  /* Todo junto debe caber arriba de los productos (zona lisa = primer 45 % de la imagen) */
+  .or-texto { gap: 10px; top: 5%; }
+  .or-t1 .or-titulo { font-size: 18px; }
+  .or-marcas { margin-top: 10px; gap: 5px; }
+  .or-marcas li { padding: 4px 9px; font-size: 9.5px; }
+  .or-t3 .or-titulo { font-size: 24px; }
+  .or-linea { display: none; }
+  .or-t3 .or-entra:last-child { margin-top: 12px; }
+}

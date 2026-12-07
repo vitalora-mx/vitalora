@@ -4,7 +4,7 @@
 // y después los banners del carrusel anterior. Para agregar un banner: súmalo a BANNERS
 // (imágenes en public/images/hero/, una de computadora y otra de celular).
 //
-// - Cambia sola cada 10 s; se detiene con el mouse encima, al usar el teclado dentro, con el botón
+// - Cambia sola cada 10 s (o lo que diga `duracion`: el banner de originales dura 16 s); se detiene con el mouse encima, al usar el teclado dentro, con el botón
 //   de pausa y con "reducir movimiento" (ahí tampoco hay desvanecido).
 // - Flechas y puntos abajo a la izquierda, fuera de las imágenes (los banners traen texto dentro); en celular
 //   también se desliza con el dedo.
@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import BotonLora from './BotonLora'
 import PromoBanner from './PromoBanner'
+import OriginalesBanner from './OriginalesBanner'
 import { SUPLEMENTOS_ACTIVO } from '@/lib/tienda'
 
 interface Banner {
@@ -26,10 +27,19 @@ interface Banner {
   // Botón encima de la imagen; top/left en % del banner (centro del botón)
   boton?: { texto: string; href?: string; lora?: true; pos: [string, string]; posMovil: [string, string] }
   promo?: true                          // lleva los números y el texto de PromoBanner encima
+  originales?: true                     // lleva el mensaje en 3 tiempos de OriginalesBanner encima
+  duracion?: number                     // ms a la vista antes de pasar a la siguiente (si no, INTERVALO)
   suplementos?: true                    // se oculta mientras SUPLEMENTOS_ACTIVO = false
 }
 
 const TODOS: Banner[] = [
+  {
+    // Imagen sin texto: el mensaje (marcas reales, imitaciones, originales) lo pone OriginalesBanner en la zona lisa
+    id: 'originales', desktop: '/images/hero/slide-originales-desktop.webp', mobile: '/images/hero/slide-originales-mobile.webp',
+    ancho: 1942, alto: 810, anchoMovil: 936, altoMovil: 1681,
+    alt: 'Productos coreanos originales sobre escalones de piedra, con una lupa',
+    originales: true, duracion: 16000,
+  },
   {
     id: 'lora', desktop: '/images/hero/slide-1-desktop.webp', mobile: '/images/hero/slide-1-mobile.webp',
     ancho: 1942, alto: 809, anchoMovil: 936, altoMovil: 1680,
@@ -60,7 +70,7 @@ const BANNERS = TODOS.filter(b => SUPLEMENTOS_ACTIVO || !b.suplementos)
 
 const INTERVALO = 10000
 
-export default function Carrusel({ children }: { children: React.ReactNode }) {
+export default function Carrusel({ children, marcas = [] }: { children: React.ReactNode; marcas?: string[] }) {
   const total = BANNERS.length + 1               // 0 = portada editorial
   const [actual, setActual] = useState(0)
   const [cargadas, setCargadas] = useState(() => new Set([0]))
@@ -89,7 +99,7 @@ export default function Carrusel({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (pausado || encima || quieto) return
-    const t = setTimeout(() => setActual(a => (a + 1) % total), INTERVALO)
+    const t = setTimeout(() => setActual(a => (a + 1) % total), (actual > 0 && BANNERS[actual - 1].duracion) || INTERVALO)
     return () => clearTimeout(t)
   }, [actual, pausado, encima, quieto, vuelta, total])
 
@@ -137,6 +147,7 @@ export default function Carrusel({ children }: { children: React.ReactNode }) {
                   </picture>
                 )}
                 {activa && b.promo && <PromoBanner />}
+                {activa && b.originales && <OriginalesBanner marcas={marcas} />}
                 {b.boton && (
                   <div className="in-banner-boton" style={{
                     '--in-top': b.boton.pos[0], '--in-left': b.boton.pos[1],

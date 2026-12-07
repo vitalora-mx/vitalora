@@ -17,6 +17,7 @@ export interface CategoriaInicio { nombre: string; img: string; productos: numbe
 export interface DatosInicio {
   nuevos: ProductoInicio[]
   marcas: number
+  marcasDestacadas: string[]   // las que tienen más productos activos (banner de originales)
   productos: number
   categorias: CategoriaInicio[]
 }
@@ -42,6 +43,7 @@ const FOTOS_CATEGORIAS: [string, string, string?][] = [
 ]
 
 const NUEVOS = 4
+const MARCAS_DESTACADAS = 8
 
 function existencias(p: ProductoInicio): number {
   const vs = p.producto_variantes || []
@@ -68,6 +70,8 @@ export async function obtenerDatosInicio(): Promise<DatosInicio> {
   return {
     nuevos: ((recientes.data || []) as ProductoInicio[]).filter(p => existencias(p) > 0).slice(0, NUEVOS),
     marcas: new Set(filas.map(f => f.marca).filter(Boolean)).size,
+    marcasDestacadas: [...filas.reduce((m, f) => f.marca ? m.set(f.marca, (m.get(f.marca) || 0) + 1) : m, new Map<string, number>())]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MARCAS_DESTACADAS).map(([m]) => m),
     productos: filas.length,
     categorias: FOTOS_CATEGORIAS
       .filter(([nombre]) => (porCategoria.get(nombre) || 0) > 0)
