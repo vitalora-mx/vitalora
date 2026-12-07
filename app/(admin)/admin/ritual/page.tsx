@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { MAX_DESTACADOS_INICIO, MIN_DESTACADOS_INICIO } from '@/lib/ritual-inicio'
 
 interface Tema { id: number; nombre: string }
 interface ProductoLite { id: number; nombre: string; marca: string; precio: number; tipo: string }
@@ -9,11 +10,16 @@ interface Video {
   id: number; slug: string; titulo: string; descripcion: string
   youtube_url: string; youtube_id: string; tema_id: number | null
   tipo: string; posicion: number | null
+  destacado_inicio: boolean; orden_inicio: number | null
+  credito: string | null; formato: string
   ritual_temas: { nombre: string } | null
   ritual_video_productos: VideoProd[]
 }
 
-const emptyForm = { titulo: '', descripcion: '', youtube_url: '', tema_id: '', tipo: 'ambos', posicion: '' }
+const emptyForm = {
+  titulo: '', descripcion: '', youtube_url: '', tema_id: '', tipo: 'ambos', posicion: '',
+  destacado_inicio: false, orden_inicio: '', credito: '',
+}
 
 export default function AdminRitualPage() {
   const [videos, setVideos] = useState<Video[]>([])
@@ -69,6 +75,9 @@ export default function AdminRitualPage() {
       tema_id: v.tema_id ? String(v.tema_id) : '',
       tipo: v.tipo,
       posicion: v.posicion ? String(v.posicion) : '',
+      destacado_inicio: v.destacado_inicio,
+      orden_inicio: v.orden_inicio ? String(v.orden_inicio) : '',
+      credito: v.credito || '',
     })
     const sel = (v.ritual_video_productos || [])
       .slice()
@@ -83,6 +92,7 @@ export default function AdminRitualPage() {
 
   async function guardar() {
     if (!form.titulo || !form.youtube_url) { setMensaje('Faltan título o URL de YouTube'); return }
+    if (form.destacado_inicio && !form.orden_inicio) { setMensaje('Elige el lugar del video en el inicio.'); return }
     setSaving(true)
     setMensaje('')
     const res = await fetch('/api/admin/ritual-videos', {
@@ -92,6 +102,7 @@ export default function AdminRitualPage() {
         id: editingId,
         ...form,
         tema_id: form.tema_id ? Number(form.tema_id) : null,
+        orden_inicio: form.destacado_inicio ? Number(form.orden_inicio) : null,
         productos: productosSel,
       }),
     })
@@ -143,6 +154,10 @@ export default function AdminRitualPage() {
         return palabras.every(w => texto.includes(w))
       })
 
+  // Lugares del inicio ya ocupados por otros videos (el que se edita puede quedarse con el suyo)
+  const destacados = videos.filter(v => v.destacado_inicio).sort((a, b) => (a.orden_inicio ?? 0) - (b.orden_inicio ?? 0))
+  const lugarOcupado = (n: number) => destacados.find(v => v.orden_inicio === n && v.id !== editingId)
+
   const productosSeleccionadosObj = productosSel
     .map(id => productos.find(p => p.id === id))
     .filter(Boolean) as ProductoLite[]
@@ -154,6 +169,21 @@ export default function AdminRitualPage() {
         <button onClick={abrirNuevo} style={{ padding: '10px 20px', background: '#0E0E0E', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '14px' }}>+ Nuevo video</button>
       </div>
 
+      {!loading && (
+        <div style={{
+          marginBottom: '16px', padding: '12px 16px', borderRadius: '8px', fontSize: '13px', lineHeight: 1.5,
+          background: destacados.length >= MIN_DESTACADOS_INICIO ? '#F3F8F1' : '#FFF8E8',
+          border: `1px solid ${destacados.length >= MIN_DESTACADOS_INICIO ? '#CFE3C8' : '#F0DDB0'}`,
+          color: '#3F3F3F',
+        }}>
+          <strong>Destacados en el inicio: {destacados.length} de {MAX_DESTACADOS_INICIO}.</strong>{' '}
+          {destacados.length >= MIN_DESTACADOS_INICIO
+            ? 'La sección "03 / Ritual" se muestra en el inicio.'
+            : `La sección "03 / Ritual" no se muestra hasta que haya ${MIN_DESTACADOS_INICIO} o más (faltan ${MIN_DESTACADOS_INICIO - destacados.length}).`}
+          {' '}Se marcan al editar cada video.
+        </div>
+      )}
+
       {loading ? (
         <p>Cargando...</p>
       ) : (
@@ -161,6 +191,7 @@ export default function AdminRitualPage() {
           <thead>
             <tr style={{ background: '#F9F5F0', textAlign: 'left', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#6B6B6B' }}>
               <th style={{ padding: '12px 16px' }}>Pos.</th>
+              <th style={{ padding: '12px 16px' }}>Inicio</th>
               <th style={{ padding: '12px 16px' }}>Título</th>
               <th style={{ padding: '12px 16px' }}>Tema</th>
               <th style={{ padding: '12px 16px' }}>Tipo</th>
@@ -170,10 +201,11 @@ export default function AdminRitualPage() {
           </thead>
           <tbody>
             {videos.length === 0 ? (
-              <tr><td colSpan={6} style={{ padding: '32px', textAlign: 'center', color: '#999' }}>No hay videos todavía.</td></tr>
+              <tr><td colSpan={7} style={{ padding: '32px', textAlign: 'center', color: '#999' }}>No hay videos todavía.</td></tr>
             ) : videos.map(v => (
               <tr key={v.id} style={{ borderTop: '1px solid #F5F0E8', fontSize: '14px' }}>
                 <td style={{ padding: '12px 16px', fontWeight: 600, color: v.posicion ? 'var(--gold)' : '#CCC' }}>{v.posicion ?? '—'}</td>
+                <td style={{ padding: '12px 16px', fontWeight: 600, color: v.destacado_inicio ? 'var(--gold)' : '#CCC', whiteSpace: 'nowrap' }} title={v.destacado_inicio ? `Lugar ${v.orden_inicio} en el inicio` : 'No está en el inicio'}>{v.destacado_inicio ? `★ ${v.orden_inicio}` : '—'}</td>
                 <td style={{ padding: '12px 16px' }}>{v.titulo}</td>
                 <td style={{ padding: '12px 16px', color: '#6B6B6B' }}>{v.ritual_temas?.nombre || '—'}</td>
                 <td style={{ padding: '12px 16px', color: '#6B6B6B', textTransform: 'capitalize' }}>{v.tipo}</td>
@@ -240,6 +272,38 @@ export default function AdminRitualPage() {
                 <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', marginBottom: '6px' }}>Posición (1-20)</label>
                 <input type="number" min={1} max={20} value={form.posicion} onChange={e => setForm({ ...form, posicion: e.target.value })} placeholder="Top 20" style={inputStyle} />
               </div>
+            </div>
+
+            {/* Destacado en el inicio ("03 / Ritual") y crédito */}
+            <div style={{ marginTop: '24px', padding: '16px', border: '1px solid #E8E0D5', borderRadius: '8px', background: '#FCFAF6' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px', color: '#0E0E0E', cursor: 'pointer' }}>
+                <input type="checkbox" checked={form.destacado_inicio}
+                  onChange={e => setForm({ ...form, destacado_inicio: e.target.checked, orden_inicio: e.target.checked ? form.orden_inicio : '' })}
+                  style={{ width: '18px', height: '18px', accentColor: '#C9A961' }} />
+                Destacado en el inicio <span style={{ color: '#6B6B6B', fontSize: '12px' }}>(sección "03 / Ritual", máximo {MAX_DESTACADOS_INICIO})</span>
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '16px', marginTop: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', marginBottom: '6px' }}>Lugar en el inicio</label>
+                  <select value={form.orden_inicio} disabled={!form.destacado_inicio}
+                    onChange={e => setForm({ ...form, orden_inicio: e.target.value })}
+                    style={{ ...inputStyle, opacity: form.destacado_inicio ? 1 : 0.5 }}>
+                    <option value="">Elegir…</option>
+                    {Array.from({ length: MAX_DESTACADOS_INICIO }, (_, i) => i + 1).map(n => {
+                      const otro = lugarOcupado(n)
+                      return <option key={n} value={n} disabled={!!otro}>{n}{otro ? ` · ocupado: ${otro.titulo.slice(0, 28)}…` : ''}</option>
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', marginBottom: '6px' }}>Crédito (creador o canal)</label>
+                  <input value={form.credito} maxLength={80} onChange={e => setForm({ ...form, credito: e.target.value })}
+                    placeholder="Vacío = nombre del canal de YouTube" style={inputStyle} />
+                </div>
+              </div>
+              <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5 }}>
+                En el inicio se lee &quot;Por {form.credito.trim() || 'canal de YouTube'}&quot;. El botón &quot;Ver producto&quot; lleva al <strong>primer</strong> producto relacionado de abajo.
+              </p>
             </div>
 
             {/* Productos relacionados con buscador inteligente */}

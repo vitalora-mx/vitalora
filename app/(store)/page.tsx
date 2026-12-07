@@ -10,6 +10,7 @@ import LoraChat from '@/components/store/LoraChat'
 import { Portada, Franja, Categorias, Origen, Cifras } from '@/components/store/inicio/Secciones'
 import LoNuevo from '@/components/store/inicio/LoNuevo'
 import Carrusel from '@/components/store/inicio/Carrusel'
+import RitualInicio from '@/components/store/inicio/RitualInicio'
 import Movimiento from '@/components/store/inicio/Movimiento'
 import '@/components/store/inicio/inicio.css'
 import { obtenerDatosInicio } from '@/lib/inicio'
@@ -47,6 +48,8 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const datos = await obtenerDatosInicio()
+  // "03 / Ritual" solo aparece con 4 o más videos destacados; si no, las secciones de abajo suben un número
+  const conRitual = datos.videosRitual.length > 0
   return (
     <main id="inicio" className="in">
       <AnnouncementBar />
@@ -55,9 +58,10 @@ export default async function HomePage() {
       <Franja marcas={datos.marcas} />
       <LoNuevo productos={datos.nuevos} />
       <Categorias categorias={datos.categorias} />
+      <RitualInicio videos={datos.videosRitual} />
       {SUPLEMENTOS_ACTIVO && <SuplementosCarrusel />}
-      <Origen />
-      <Cifras marcas={datos.marcas} productos={datos.productos} />
+      <Origen numero={conRitual ? 4 : 3} />
+      <Cifras marcas={datos.marcas} productos={datos.productos} numero={conRitual ? 5 : 4} />
       <Editorial />
       <Trust />
       <Newsletter />

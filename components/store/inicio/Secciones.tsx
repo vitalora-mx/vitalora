@@ -86,7 +86,7 @@ export function Categorias({ categorias }: { categorias: CategoriaInicio[] }) {
   )
 }
 
-// ── 03 De Seúl a tu rutina ──────────────────────────────────────────────────
+// ── 04 De Seúl a tu rutina (03 es Ritual: RitualInicio.tsx; sin Ritual, esta es la 03 y Cifras la 04) ──────────────────────────────────────────────────
 const PASOS = [
   { titulo: 'Elegimos las marcas', texto: 'Buscamos, comparamos y elegimos una a una las firmas coreanas que realmente funcionan.' },
   { titulo: 'Originales', texto: 'Productos originales, importados de Corea.' },
@@ -97,11 +97,13 @@ const PASOS = [
 // 03 caja con moño, 04 tocador con la rutina
 const FOTOS_PASOS = [1, 2, 3, 4].map(n => `/images/inicio/paso-0${n}.webp`)
 
-export function Origen() {
+const num = (n: number) => String(n).padStart(2, '0')
+
+export function Origen({ numero = 4 }: { numero?: number }) {
   return (
     <section className="in-origen" aria-labelledby="in-origen">
       <div className="in-origen-cabeza">
-        <div className="in-ojo" data-rv>03 / El origen</div>
+        <div className="in-ojo" data-rv>{num(numero)} / El origen</div>
         <h2 id="in-origen" className="in-titulo" data-rv="titulo">De Seúl a <span className="in-it">tu rutina</span></h2>
       </div>
       <div className="in-origen-grid">
@@ -129,13 +131,13 @@ export function Origen() {
   )
 }
 
-// ── 04 Cifras (en vivo) ─────────────────────────────────────────────────────
-export function Cifras({ marcas, productos }: { marcas: number; productos: number }) {
+// ── 05 Cifras (en vivo) ─────────────────────────────────────────────────────
+export function Cifras({ marcas, productos, numero = 5 }: { marcas: number; productos: number; numero?: number }) {
   if (marcas === 0 || productos === 0) return null
   return (
     <section className="in-cifras in-oscuro" aria-label="Vitalora en cifras">
       <div className="in-cifras-interior">
-        <div className="in-ojo" data-rv>04 / En cifras</div>
+        <div className="in-ojo" data-rv>{num(numero)} / En cifras</div>
         <div className="in-cifras-grid">
           <div className="in-cifra" data-rv><div className="in-cifra-num" data-cifra={marcas}>{marcas}</div><div className="in-cifra-txt">marcas coreanas</div></div>
           <div className="in-cifra" data-rv style={{ '--rv-i': 1 } as React.CSSProperties}><div className="in-cifra-num" data-cifra={productos}>{productos}</div><div className="in-cifra-txt">productos en el catálogo</div></div>

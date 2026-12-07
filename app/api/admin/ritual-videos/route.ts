@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { refrescarTienda } from '@/lib/refrescar-tienda'
+import { MAX_DESTACADOS_INICIO } from '@/lib/ritual-inicio'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -24,6 +25,24 @@ function extraerYoutubeId(url: string): string | null {
   // Si pegaron solo el ID
   if (/^[a-zA-Z0-9_-]{11}$/.test(url.trim())) return url.trim()
   return null
+}
+
+// Datos de YouTube para "03 / Ritual" del inicio (si YouTube no responde, se guarda igual sin ellos):
+//  - canal: nombre del canal, para el crédito "Por …" cuando no se escribió uno
+//  - formato: 'vertical' si YouTube tiene miniatura vertical (Shorts y reels), si no 'horizontal'
+async function canalDeYoutube(id: string): Promise<string | null> {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${id}&format=json`, { signal: AbortSignal.timeout(4000) })
+    if (!r.ok) return null
+    const d = await r.json()
+    return typeof d.author_name === 'string' && d.author_name.trim() ? d.author_name.trim().slice(0, 80) : null
+  } catch { return null }
+}
+async function formatoDeYoutube(id: string): Promise<'vertical' | 'horizontal' | null> {
+  try {
+    const r = await fetch(`https://i.ytimg.com/vi/${id}/oar2.jpg`, { method: 'HEAD', signal: AbortSignal.timeout(4000) })
+    return r.ok ? 'vertical' : r.status === 404 ? 'horizontal' : null
+  } catch { return null }
 }
 
 function generarSlug(titulo: string): string {
@@ -59,6 +78,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const {
     id, titulo, descripcion, youtube_url, tema_id, tipo, posicion, productos,
+    destacado_inicio, orden_inicio, credito,
   } = body
 
   if (!titulo || !youtube_url) {
@@ -94,6 +114,39 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Destacado en el inicio: lugar del 1 al 6, sin repetir (la base también lo impide)
+  const destacado = destacado_inicio === true
+  const ordenInicio = destacado ? Number(orden_inicio) : null
+  if (destacado) {
+    if (!Number.isInteger(ordenInicio) || ordenInicio! < 1 || ordenInicio! > MAX_DESTACADOS_INICIO) {
+      return NextResponse.json({ error: `Elige el lugar del video en el inicio (1 al ${MAX_DESTACADOS_INICIO}).` }, { status: 400 })
+    }
+    let q = supabaseAdmin.from('ritual_videos').select('id, titulo').eq('destacado_inicio', true).eq('orden_inicio', ordenInicio!)
+    if (id) q = q.neq('id', id)
+    const { data: ocupado } = await q.maybeSingle()
+    if (ocupado) {
+      return NextResponse.json(
+        { error: `El lugar #${ordenInicio} del inicio ya lo tiene "${ocupado.titulo}". Elige otro o quítale el destacado a ese video.` },
+        { status: 409 }
+      )
+    }
+  }
+
+  // Crédito y formato: el crédito escrito se respeta; si está vacío se usa el canal de YouTube.
+  // El formato se vuelve a leer de YouTube solo si el video es nuevo o cambió de URL.
+  let anterior: { youtube_id: string; formato: string } | null = null
+  if (id) {
+    const { data } = await supabaseAdmin.from('ritual_videos').select('youtube_id, formato').eq('id', id).maybeSingle()
+    anterior = data
+  }
+  const mismoVideo = anterior?.youtube_id === youtube_id
+  const creditoEscrito = typeof credito === 'string' ? credito.trim().slice(0, 80) : ''
+  const [canal, formatoLeido] = await Promise.all([
+    creditoEscrito ? Promise.resolve(null) : canalDeYoutube(youtube_id),
+    mismoVideo ? Promise.resolve(null) : formatoDeYoutube(youtube_id),
+  ])
+  const formato = formatoLeido || (mismoVideo ? anterior!.formato : 'horizontal')
+
   const slug = generarSlug(titulo)
 
   const registro = {
@@ -105,16 +158,24 @@ export async function POST(req: NextRequest) {
     tema_id: tema_id || null,
     tipo: tipo || 'ambos',
     posicion: posicionFinal,
+    destacado_inicio: destacado,
+    orden_inicio: ordenInicio,
+    credito: creditoEscrito || canal || null,
+    formato,
   }
 
   let videoId = id
 
+  // Si dos guardados ganan el mismo lugar a la vez, la base rechaza el segundo (índice único)
+  const errorGuardar = (error: { code?: string; message: string }) => error.code === '23505'
+    ? NextResponse.json({ error: `El lugar #${ordenInicio} del inicio acaba de ocuparse. Elige otro.` }, { status: 409 })
+    : NextResponse.json({ error: error.message }, { status: 500 })
   if (id) {
     const { error } = await supabaseAdmin.from('ritual_videos').update(registro).eq('id', id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return errorGuardar(error)
   } else {
     const { data, error } = await supabaseAdmin.from('ritual_videos').insert(registro).select('id').single()
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return errorGuardar(error)
     videoId = data.id
   }
 
