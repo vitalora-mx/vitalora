@@ -5,6 +5,9 @@ import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 
 const BASE = 'https://vitalora.com.mx'
 
+// Se guarda una hora; el admin lo refresca al momento al cambiar productos o videos (lib/refrescar-tienda.ts)
+export const revalidate = 3600
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Paginas fijas del sitio
   const paginasFijas: MetadataRoute.Sitemap = [

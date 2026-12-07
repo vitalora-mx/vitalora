@@ -97,7 +97,12 @@ export default function AdminRitualPage() {
     })
     const data = await res.json()
     setSaving(false)
-    if (!res.ok) { setMensaje(data.error || 'Error al guardar'); return }
+    if (!res.ok) {
+      // El video pudo quedar creado aunque fallaran sus productos: al reintentar se edita ese mismo, no se duplica
+      if (data.id) { setEditingId(data.id); cargarTodo() }
+      setMensaje(data.error || 'Error al guardar')
+      return
+    }
     setShowForm(false)
     cargarTodo()
   }

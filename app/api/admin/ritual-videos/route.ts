@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { refrescarTienda } from '@/lib/refrescar-tienda'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -117,15 +118,27 @@ export async function POST(req: NextRequest) {
     videoId = data.id
   }
 
-  // Actualizar productos relacionados: borrar y re-insertar
-  await supabaseAdmin.from('ritual_video_productos').delete().eq('video_id', videoId)
+  // El video ya está guardado: la tienda debe enterarse aunque fallen los productos relacionados
+  refrescarTienda(`video de Ritual ${videoId}`)
+
+  // Actualizar productos relacionados: borrar y re-insertar. Si falla, se avisa (antes decía "guardado" igual)
+  const fallaProductos = (detalle: string) => {
+    console.error(`Ritual: video ${videoId} guardado, pero fallaron sus productos relacionados:`, detalle)
+    return NextResponse.json(
+      { error: 'El video se guardó, pero no se pudieron guardar sus productos relacionados. Vuelve a guardar.', id: videoId },
+      { status: 500 }
+    )
+  }
+  const { error: errBorrar } = await supabaseAdmin.from('ritual_video_productos').delete().eq('video_id', videoId)
+  if (errBorrar) return fallaProductos(errBorrar.message)
   if (Array.isArray(productos) && productos.length > 0) {
     const filas = productos.map((pid: number, i: number) => ({
       video_id: videoId,
       producto_id: pid,
       posicion: i,
     }))
-    await supabaseAdmin.from('ritual_video_productos').insert(filas)
+    const { error: errInsertar } = await supabaseAdmin.from('ritual_video_productos').insert(filas)
+    if (errInsertar) return fallaProductos(errInsertar.message)
   }
 
   return NextResponse.json({ ok: true, id: videoId })
@@ -142,5 +155,6 @@ export async function DELETE(req: NextRequest) {
 
   const { error } = await supabaseAdmin.from('ritual_videos').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refrescarTienda(`video de Ritual ${id} borrado`)
   return NextResponse.json({ ok: true })
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
+import { refrescarTienda } from '@/lib/refrescar-tienda'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+  refrescarTienda(`tema de Ritual ${data.id}`)   // los temas son los filtros de Ritual
   return NextResponse.json(data)
 }
 
@@ -57,5 +59,6 @@ export async function DELETE(req: NextRequest) {
 
   const { error } = await supabaseAdmin.from('ritual_temas').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refrescarTienda(`tema de Ritual ${id} borrado`)
   return NextResponse.json({ ok: true })
 }
