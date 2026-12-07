@@ -13,7 +13,7 @@ export interface ProductoInicio {
   producto_imagenes: ImagenInicio[]
   producto_variantes: VarianteInicio[] | null
 }
-export interface CategoriaInicio { nombre: string; img: string; productos: number }
+export interface CategoriaInicio { nombre: string; img: string; productos: number; encuadre?: string }
 export interface DatosInicio {
   nuevos: ProductoInicio[]
   marcas: number
@@ -22,7 +22,8 @@ export interface DatosInicio {
 }
 
 // Mismo orden y fotos que tenía el carrusel de categorías; solo se muestran las que tienen productos activos
-const FOTOS_CATEGORIAS: [string, string][] = [
+// [categoría, foto en /images/categorias (o ruta completa), encuadre opcional (object-position)]
+const FOTOS_CATEGORIAS: [string, string, string?][] = [
   ['Sérum', 'cat-serum'],
   ['Crema & Balm', 'cat-crema'],
   ['Limpiador & Exfoliante', 'cat-limpiador'],
@@ -34,7 +35,8 @@ const FOTOS_CATEGORIAS: [string, string][] = [
   ['Labios', 'cat-labios'],
   ['Make Up', 'cat-makeup'],
   ['Cuidado del Cabello', 'cat-cabello'],
-  ['Kits', 'cat-kits'],
+  // Foto propia (kit SKIN1004 Poremizing); el kit está abajo: encuadre hacia abajo para que se vea completo
+  ['Kits', '/images/inicio/kits.webp', '50% 78%'],
   ['Mini Kits', 'cat-mini-kits'],
   ['Cuidado Corporal', 'cat-corporal'],
 ]
@@ -69,6 +71,6 @@ export async function obtenerDatosInicio(): Promise<DatosInicio> {
     productos: filas.length,
     categorias: FOTOS_CATEGORIAS
       .filter(([nombre]) => (porCategoria.get(nombre) || 0) > 0)
-      .map(([nombre, foto]) => ({ nombre, img: `/images/categorias/${foto}.webp`, productos: porCategoria.get(nombre)! })),
+      .map(([nombre, foto, encuadre]) => ({ nombre, img: foto.startsWith('/') ? foto : `/images/categorias/${foto}.webp`, productos: porCategoria.get(nombre)!, encuadre })),
   }
 }

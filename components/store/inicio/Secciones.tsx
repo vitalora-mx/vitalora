@@ -73,7 +73,7 @@ export function Categorias({ categorias }: { categorias: CategoriaInicio[] }) {
         {categorias.map(c => (
           <Link key={c.nombre} href={`/cosmeticos?categoria=${encodeURIComponent(c.nombre)}`} className="in-cat">
             <div className="in-cat-foto">
-              <Image src={c.img} alt="" fill sizes="(max-width: 768px) 230px, 300px" />
+              <Image src={c.img} alt="" fill sizes="(max-width: 768px) 230px, 300px" style={c.encuadre ? { objectPosition: c.encuadre } : undefined} />
             </div>
             <div className="in-cat-nombre">
               <span>{c.nombre}</span>

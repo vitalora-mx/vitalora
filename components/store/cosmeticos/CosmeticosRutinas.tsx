@@ -2,7 +2,7 @@
 import { useRef } from 'react'
 import { useIsMobile } from '@/hooks/useIsMobile'
 
-const CATEGORIAS = [
+const CATEGORIAS: { nombre: string; img: string; etiquetaArriba?: boolean }[] = [
   { nombre: 'Limpiador & Exfoliante', img: '/images/categorias/cat-limpiador.webp' },
   { nombre: 'Tónico & Mist', img: '/images/categorias/cat-tonico.webp' },
   { nombre: 'Sérum', img: '/images/categorias/cat-serum.webp' },
@@ -14,7 +14,8 @@ const CATEGORIAS = [
   { nombre: 'Labios', img: '/images/categorias/cat-labios.webp' },
   { nombre: 'Make Up', img: '/images/categorias/cat-makeup.webp' },
   { nombre: 'Cuidado del Cabello', img: '/images/categorias/cat-cabello.webp' },
-  { nombre: 'Kits', img: '/images/categorias/cat-kits.webp' },
+  // Foto propia: el kit está abajo, así que el nombre va arriba para no taparlo
+  { nombre: 'Kits', img: '/images/inicio/kits.webp', etiquetaArriba: true },
   { nombre: 'Mini Kits', img: '/images/categorias/cat-mini-kits.webp' },
   { nombre: 'Cuidado Corporal', img: '/images/categorias/cat-corporal.webp' },
 ]
@@ -98,6 +99,7 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
         >
           {CATEGORIAS.map((cat) => {
             const activa = rutinaActiva === cat.nombre
+            const arriba = cat.etiquetaArriba === true
             return (
               <button
                 key={cat.nombre}
@@ -139,12 +141,12 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
                     position: 'absolute',
                     inset: 0,
                     background: activa
-                      ? 'linear-gradient(to top, rgba(201,169,97,0.55) 0%, rgba(0,0,0,0) 55%)'
-                      : 'linear-gradient(to top, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 50%)',
+                      ? `linear-gradient(to ${arriba ? 'bottom' : 'top'}, rgba(201,169,97,0.55) 0%, rgba(0,0,0,0) 55%)`
+                      : `linear-gradient(to ${arriba ? 'bottom' : 'top'}, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) ${arriba ? 35 : 50}%)`,
                   }} />
                   <div style={{
                     position: 'absolute',
-                    bottom: '14px',
+                    ...(arriba ? { top: '14px' } : { bottom: '14px' }),
                     left: '14px',
                     right: '14px',
                     color: '#fff',

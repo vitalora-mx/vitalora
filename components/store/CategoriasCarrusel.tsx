@@ -16,7 +16,7 @@ const CATEGORIAS = [
   { nombre: 'Labios', img: '/images/categorias/cat-labios.webp' },
   { nombre: 'Make Up', img: '/images/categorias/cat-makeup.webp' },
   { nombre: 'Cuidado del Cabello', img: '/images/categorias/cat-cabello.webp' },
-  { nombre: 'Kits', img: '/images/categorias/cat-kits.webp' },
+  { nombre: 'Kits', img: '/images/inicio/kits.webp' },
   { nombre: 'Mini Kits', img: '/images/categorias/cat-mini-kits.webp' },
   { nombre: 'Cuidado Corporal', img: '/images/categorias/cat-corporal.webp' },
 ]
