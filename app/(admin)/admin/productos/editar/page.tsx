@@ -1,8 +1,44 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { reducirSiEsMuyPesada } from '@/lib/reducir-imagen-cliente'
+import { prepararFoto, motivoDeFalla } from '@/lib/reducir-imagen-cliente'
+
+// Aviso del editor: verde si salió bien, rojo si algo falló (con la lista de qué y por qué)
+type Aviso = { texto: string; tipo: 'ok' | 'error'; lista?: string[] } | null
+
+// Foto nueva elegida y aún no guardada.
+// error + bloqueada: el navegador ya sabe que no se puede subir (formato, peso): no se envía.
+// error sin bloqueada: el servidor la rechazó o no hubo conexión: se reintenta al guardar.
+interface FotoNueva { clave: number; file: File; preview: string; preparando: boolean; error?: string; bloqueada?: boolean }
+let siguienteClave = 1
+
+async function enviarFoto(url: string, campos: Record<string, string>, file: File): Promise<{ ok: true } | { ok: false; error: string }> {
+  const fd = new FormData()
+  fd.append('file', file)
+  for (const [k, v] of Object.entries(campos)) fd.append(k, v)
+  let res: Response
+  try {
+    res = await fetch(url, { method: 'POST', body: fd })
+  } catch {
+    return { ok: false, error: 'Sin conexión con el servidor. Revisa tu internet y vuelve a guardar.' }
+  }
+  return res.ok ? { ok: true } : { ok: false, error: await motivoDeFalla(res) }
+}
+
+function CajaAviso({ aviso, refCaja, chica }: { aviso: NonNullable<Aviso>; refCaja?: React.Ref<HTMLDivElement>; chica?: boolean }) {
+  const error = aviso.tipo === 'error'
+  return (
+    <div ref={refCaja} role={error ? 'alert' : 'status'} style={{ padding: chica ? '8px 12px' : '12px 16px', background: error ? '#FEE' : '#EFE', border: `1px solid ${error ? '#E99' : '#ADA'}`, borderRadius: '6px', marginBottom: chica ? '12px' : '16px', fontSize: chica ? '13px' : '14px', color: error ? '#A33' : '#2E7D32', lineHeight: 1.5 }}>
+      <div style={{ fontWeight: error ? 600 : 500 }}>{error ? '⚠ ' : ''}{aviso.texto}</div>
+      {aviso.lista && aviso.lista.length > 0 && (
+        <ul style={{ margin: '6px 0 0', paddingLeft: '20px' }}>
+          {aviso.lista.map((l, i) => <li key={i}>{l}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
 
 interface VarianteImagen { id: number; url: string; posicion: number }
 interface Variante {
@@ -47,9 +83,9 @@ function EditarProductoInner() {
   const [marcas, setMarcas] = useState<Marca[]>([])
   const [loadingInicial, setLoadingInicial] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [mensaje, setMensaje] = useState('')
-  const [imagenesNuevas, setImagenesNuevas] = useState<File[]>([])
-  const [previewsNuevas, setPreviewsNuevas] = useState<string[]>([])
+  const [mensaje, setMensajeEstado] = useState<Aviso>(null)
+  const refAviso = useRef<HTMLDivElement>(null)
+  const [fotosNuevas, setFotosNuevas] = useState<FotoNueva[]>([])
   const [imagenesExistentes, setImagenesExistentes] = useState<ImagenExistente[]>([])
   const [componentes, setComponentes] = useState<KitComponente[]>([])
   const [videos, setVideos] = useState<VideoItem[]>([])
@@ -57,11 +93,34 @@ function EditarProductoInner() {
   const [showNuevaMarca, setShowNuevaMarca] = useState(false)
   const [nuevaMarca, setNuevaMarca] = useState('')
   const [variantes, setVariantes] = useState<Variante[]>([])
-  const [varianteMsg, setVarianteMsg] = useState('')
+  const [varianteMsg, setVarianteMsgEstado] = useState<Aviso>(null)
   // Estado del producto que se edita: 'archivado' y 'no_encontrado' bloquean el formulario
   const [estadoCarga, setEstadoCarga] = useState<'ok' | 'archivado' | 'no_encontrado' | 'error'>('ok')
   const [archivadoInfo, setArchivadoInfo] = useState<{ nombre: string; imagenes: string[] } | null>(null)
   const [restaurando, setRestaurando] = useState(false)
+
+  // Los avisos se muestran junto al botón Guardar y la página se mueve hasta ellos
+  function setMensaje(texto: string, tipo: 'ok' | 'error' = texto.startsWith('Error') ? 'error' : 'ok', lista?: string[]) {
+    setMensajeEstado(texto ? { texto, tipo, lista } : null)
+  }
+  function setVarianteMsg(texto: string, tipo: 'ok' | 'error' = texto.startsWith('Error') ? 'error' : 'ok', lista?: string[]) {
+    setVarianteMsgEstado(texto ? { texto, tipo, lista } : null)
+  }
+  useEffect(() => {
+    if (mensaje) refAviso.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [mensaje])
+
+  // Vuelve a leer del servidor las fotos guardadas: lo que se ve es lo que quedó en la base
+  async function recargarImagenes(productoId: number) {
+    try {
+      const res = await fetch(`/api/admin/productos?id=${productoId}`)
+      const p = await res.json()
+      if (res.ok && Array.isArray(p?.producto_imagenes)) {
+        setImagenesExistentes((p.producto_imagenes as { id: number; url: string; posicion: number }[])
+          .slice().sort((a, b) => a.posicion - b.posicion || a.id - b.id).map(img => ({ id: img.id, url: img.url })))
+      }
+    } catch { /* se queda la lista anterior */ }
+  }
 
   useEffect(() => {
     async function init() {
@@ -111,7 +170,7 @@ function EditarProductoInner() {
             } catch { setComponentes([]) }
           }
           setVideos(p.producto_videos?.sort((a, b) => a.posicion - b.posicion).map(v => ({ youtube_url: v.youtube_url, titulo: v.titulo })) || [])
-          setImagenesExistentes(p.producto_imagenes?.sort((a, b) => a.posicion - b.posicion).map(img => ({ id: img.id, url: img.url })) || [])
+          setImagenesExistentes(p.producto_imagenes?.sort((a, b) => a.posicion - b.posicion || a.id - b.id).map(img => ({ id: img.id, url: img.url })) || [])
           // Cargar variantes
           await cargarVariantes(p.id)
         }
@@ -160,43 +219,43 @@ function EditarProductoInner() {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
-  function handleImagenes(e: React.ChangeEvent<HTMLInputElement>) {
+  // Al elegir fotos se revisan de una vez: las que no se pueden subir quedan en rojo con el motivo
+  async function handleImagenes(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || [])
-    setImagenesNuevas(prev => [...prev, ...files])
-    setPreviewsNuevas(prev => [...prev, ...files.map(f => URL.createObjectURL(f))])
+    e.target.value = '' // permite volver a elegir el mismo archivo
+    const nuevas: FotoNueva[] = files.map(file => ({ clave: siguienteClave++, file, preview: URL.createObjectURL(file), preparando: true }))
+    setFotosNuevas(prev => [...prev, ...nuevas])
+    for (const n of nuevas) {
+      const r = await prepararFoto(n.file)
+      setFotosNuevas(prev => prev.map(f => f.clave !== n.clave ? f
+        : r.ok ? { ...f, file: r.file, preparando: false, error: undefined, bloqueada: false }
+        : { ...f, preparando: false, error: r.error, bloqueada: true }))
+    }
   }
 
   function quitarImagenNueva(i: number) {
-    setImagenesNuevas(prev => prev.filter((_, idx) => idx !== i))
-    setPreviewsNuevas(prev => prev.filter((_, idx) => idx !== i))
+    setFotosNuevas(prev => {
+      const quitada = prev[i]
+      if (quitada) URL.revokeObjectURL(quitada.preview)
+      return prev.filter((_, idx) => idx !== i)
+    })
   }
 
-  // Reordena una foto NUEVA (preview, antes de guardar). Mueve ambos arrays a la vez.
+  // Reordena una foto NUEVA (antes de guardar)
   function moverPreview(index: number, direccion: number) {
     const nuevoIndex = index + direccion
-    if (nuevoIndex < 0 || nuevoIndex >= previewsNuevas.length) return
-    setPreviewsNuevas(prev => {
-      const arr = [...prev]
-      const tmp = arr[index]; arr[index] = arr[nuevoIndex]; arr[nuevoIndex] = tmp
-      return arr
-    })
-    setImagenesNuevas(prev => {
+    if (nuevoIndex < 0 || nuevoIndex >= fotosNuevas.length) return
+    setFotosNuevas(prev => {
       const arr = [...prev]
       const tmp = arr[index]; arr[index] = arr[nuevoIndex]; arr[nuevoIndex] = tmp
       return arr
     })
   }
 
-  // Hace que una foto NUEVA sea la principal (la mueve al inicio).
+  // Pone una foto NUEVA al inicio de las nuevas
   function hacerPrincipalPreview(index: number) {
     if (index === 0) return
-    setPreviewsNuevas(prev => {
-      const arr = [...prev]
-      const [item] = arr.splice(index, 1)
-      arr.unshift(item)
-      return arr
-    })
-    setImagenesNuevas(prev => {
+    setFotosNuevas(prev => {
       const arr = [...prev]
       const [item] = arr.splice(index, 1)
       arr.unshift(item)
@@ -205,8 +264,33 @@ function EditarProductoInner() {
   }
 
   async function quitarImagenExistente(imgId: number) {
-    await fetch(`/api/admin/delete-image?id=${imgId}`, { method: 'DELETE' })
+    let res: Response | null = null
+    try { res = await fetch(`/api/admin/delete-image?id=${imgId}`, { method: 'DELETE' }) } catch { /* sin conexión */ }
+    if (!res || !res.ok) {
+      setMensaje('Error: no se pudo quitar la foto. Sigue guardada en el producto.', 'error',
+        [res ? await motivoDeFalla(res) : 'Sin conexión con el servidor.'])
+      return
+    }
     setImagenesExistentes(prev => prev.filter(img => img.id !== imgId))
+  }
+
+  // Guarda un orden nuevo; si el servidor falla, la pantalla regresa al orden anterior y lo avisa
+  async function guardarOrden(nuevoArreglo: ImagenExistente[]) {
+    const anterior = imagenesExistentes
+    setImagenesExistentes(nuevoArreglo)
+    let res: Response | null = null
+    try {
+      res = await fetch('/api/admin/reordenar-imagenes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orden: nuevoArreglo.map(img => img.id) }),
+      })
+    } catch { /* sin conexión */ }
+    if (!res || !res.ok) {
+      setImagenesExistentes(anterior)
+      setMensaje('Error: no se pudo guardar el nuevo orden de las fotos. Quedaron como estaban.', 'error',
+        [res ? await motivoDeFalla(res) : 'Sin conexión con el servidor.'])
+    }
   }
 
   async function moverImagen(index: number, direccion: number) {
@@ -216,17 +300,7 @@ function EditarProductoInner() {
     const temp = nuevoArreglo[index]
     nuevoArreglo[index] = nuevoArreglo[nuevoIndex]
     nuevoArreglo[nuevoIndex] = temp
-    setImagenesExistentes(nuevoArreglo)
-    // Persistir el nuevo orden en Supabase
-    try {
-      await fetch('/api/admin/reordenar-imagenes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orden: nuevoArreglo.map(img => img.id) }),
-      })
-    } catch (e) {
-      console.error('Error al reordenar:', e)
-    }
+    await guardarOrden(nuevoArreglo)
   }
 
   async function hacerPrincipal(index: number) {
@@ -234,16 +308,7 @@ function EditarProductoInner() {
     const nuevoArreglo = [...imagenesExistentes]
     const [elegida] = nuevoArreglo.splice(index, 1)
     nuevoArreglo.unshift(elegida)
-    setImagenesExistentes(nuevoArreglo)
-    try {
-      await fetch('/api/admin/reordenar-imagenes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ orden: nuevoArreglo.map(img => img.id) }),
-      })
-    } catch (e) {
-      console.error('Error al reordenar:', e)
-    }
+    await guardarOrden(nuevoArreglo)
   }
 
   function generarSlug(nombre: string) {
@@ -297,30 +362,44 @@ function EditarProductoInner() {
     const v = variantes[i]
     if (v.id) {
       if (!confirm('¿Eliminar esta variante y todas sus fotos?')) return
-      await fetch(`/api/admin/variantes?id=${v.id}`, { method: 'DELETE' })
+      let res: Response | null = null
+      try { res = await fetch(`/api/admin/variantes?id=${v.id}`, { method: 'DELETE' }) } catch { /* sin conexión */ }
+      if (!res || !res.ok) {
+        setVarianteMsg('Error: no se pudo eliminar la variante.', 'error', [res ? await motivoDeFalla(res) : 'Sin conexión con el servidor.'])
+        return
+      }
     }
     setVariantes(prev => prev.filter((_, idx) => idx !== i))
   }
   async function subirFotoVariante(i: number, e: React.ChangeEvent<HTMLInputElement>) {
     const v = variantes[i]
-    if (!v.id) { setVarianteMsg('Guarda la variante antes de subir fotos'); return }
     const files = Array.from(e.target.files || [])
-    const startPos = v.variante_imagenes?.length || 0
+    e.target.value = '' // permite volver a elegir el mismo archivo para reintentar
+    if (!v.id) { setVarianteMsg('Guarda la variante antes de subir fotos'); return }
+    setVarianteMsg(`Subiendo ${files.length} ${files.length === 1 ? 'foto' : 'fotos'}…`, 'ok')
     const fallidas: string[] = []
-    for (let k = 0; k < files.length; k++) {
-      const fd = new FormData()
-      fd.append('file', await reducirSiEsMuyPesada(files[k])); fd.append('variante_id', String(v.id)); fd.append('posicion', String(startPos + k))
-      const res = await fetch('/api/admin/upload-variante', { method: 'POST', body: fd })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        fallidas.push(`${files[k].name}: ${data.error || 'no se pudo subir'}`)
-      }
+    let subidas = 0
+    for (const original of files) {
+      const lista = await prepararFoto(original)
+      const r = lista.ok ? await enviarFoto('/api/admin/upload-variante', { variante_id: String(v.id) }, lista.file) : lista
+      if (r.ok) subidas++
+      else fallidas.push(`${original.name}: ${r.error}`)
     }
     await cargarVariantes(editingId!)
-    setVarianteMsg(fallidas.length ? `Algunas fotos no se subieron — ${fallidas.join(' · ')}` : '✓ Fotos subidas')
+    if (fallidas.length) {
+      const cuantas = files.length === 1 ? 'la foto no se subió' : fallidas.length === 1 ? `no se subió 1 de ${files.length} fotos` : `no se subieron ${fallidas.length} de ${files.length} fotos`
+      setVarianteMsg(`Error: ${cuantas}. Corrige el archivo y vuelve a elegirlo.`, 'error', fallidas)
+    } else {
+      setVarianteMsg(`✓ ${subidas === 1 ? 'Foto subida' : `${subidas} fotos subidas`}`, 'ok')
+    }
   }
   async function quitarFotoVariante(imgId: number) {
-    await fetch(`/api/admin/upload-variante?id=${imgId}`, { method: 'DELETE' })
+    let res: Response | null = null
+    try { res = await fetch(`/api/admin/upload-variante?id=${imgId}`, { method: 'DELETE' }) } catch { /* sin conexión */ }
+    if (!res || !res.ok) {
+      setVarianteMsg('Error: no se pudo quitar la foto de la variante.', 'error', [res ? await motivoDeFalla(res) : 'Sin conexión con el servidor.'])
+      return
+    }
     await cargarVariantes(editingId!)
   }
 
@@ -333,7 +412,8 @@ function EditarProductoInner() {
   }
 
   async function handleSubmit() {
-    if (!form.nombre || !form.marca || !form.categoria || !form.precio) { setMensaje('Completa: nombre, marca, categoría y precio'); return }
+    if (!form.nombre || !form.marca || !form.categoria || !form.precio) { setMensaje('Completa: nombre, marca, categoría y precio', 'error'); return }
+    if (fotosNuevas.some(f => f.preparando)) { setMensaje('Espera un momento: todavía se están revisando las fotos que elegiste.', 'error'); return }
     setSaving(true); setMensaje('')
     const esKit = form.categoria === 'Kits'
     const payload = {
@@ -357,33 +437,40 @@ function EditarProductoInner() {
         producto = await res.json()
       }
       if (producto.error) { setMensaje('Error: ' + producto.error); setSaving(false); return }
+      const productoId = editingId || producto.id!
 
-      const startPos = imagenesExistentes.length
+      // Fotos: se mandan en el orden en que se ven. Las que fallan se quedan en rojo con su motivo
+      // (para corregirlas o reintentar); las que se suben se quitan de "nuevas".
       const fallidas: string[] = []
-      for (let i = 0; i < imagenesNuevas.length; i++) {
-        const fd = new FormData(); fd.append('file', await reducirSiEsMuyPesada(imagenesNuevas[i])); fd.append('producto_id', String(editingId || producto.id)); fd.append('posicion', String(startPos + i))
-        const res = await fetch('/api/admin/upload', { method: 'POST', body: fd })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          fallidas.push(`${imagenesNuevas[i].name}: ${data.error || 'no se pudo subir'}`)
+      let subidas = 0
+      for (const foto of fotosNuevas) {
+        if (foto.bloqueada) { fallidas.push(`${foto.file.name}: ${foto.error}`); continue }
+        const r = await enviarFoto('/api/admin/upload', { producto_id: String(productoId) }, foto.file)
+        if (r.ok) {
+          subidas++
+          URL.revokeObjectURL(foto.preview)
+          setFotosNuevas(prev => prev.filter(f => f.clave !== foto.clave))
+        } else {
+          fallidas.push(`${foto.file.name}: ${r.error}`)
+          setFotosNuevas(prev => prev.map(f => f.clave === foto.clave ? { ...f, error: r.error, bloqueada: false } : f))
         }
       }
+      await recargarImagenes(productoId)
 
+      const fotosOk = subidas ? ` ${subidas === 1 ? 'Se subió 1 foto' : `Se subieron ${subidas} fotos`}.` : ''
       if (fallidas.length) {
         // El producto sí se guardó; solo faltan esas fotos
-        setMensaje(`Producto guardado, pero algunas fotos no se subieron — ${fallidas.join(' · ')}`)
-        setImagenesNuevas([]); setPreviewsNuevas([])
+        setMensaje(`Error: ${editingId ? 'el producto se actualizó' : 'el producto se creó'}, pero ${fallidas.length === 1 ? '1 foto no se subió' : `${fallidas.length} fotos no se subieron`}.${fotosOk} Quedaron marcadas en rojo abajo: corrígelas o quítalas y vuelve a guardar.`, 'error', fallidas)
         setSaving(false)
         // Producto nuevo: pasar a modo edición para reintentar las fotos sin crearlo dos veces
-        if (!editingId && producto.id) setTimeout(() => router.replace(`/admin/productos/editar?id=${producto.id}`), 4000)
+        if (!editingId && producto.id) router.replace(`/admin/productos/editar?id=${producto.id}`)
         return
       }
-      setMensaje(editingId ? '✓ Producto actualizado. Puedes cerrar esta pestaña.' : '✓ Producto creado. Puedes cerrar esta pestaña.')
-      setImagenesNuevas([]); setPreviewsNuevas([])
+      setMensaje(`${editingId ? '✓ Producto actualizado.' : '✓ Producto creado.'}${fotosOk} La tienda ya muestra los cambios. Puedes cerrar esta pestaña.`, 'ok')
       if (!editingId && producto.id) {
         setTimeout(() => router.push('/admin/productos'), 1200)
       }
-    } catch { setMensaje('Error al guardar') }
+    } catch { setMensaje('Error al guardar. Revisa tu conexión e intenta de nuevo.', 'error') }
     setSaving(false)
   }
 
@@ -415,7 +502,7 @@ function EditarProductoInner() {
           <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#111', margin: 0 }}>✏️ Editar Producto</h1>
           <a href="/admin/productos" style={{ fontSize: '13px', color: '#888', textDecoration: 'none' }}>← Volver a la lista</a>
         </div>
-        {mensaje && <div style={{ padding: '12px 16px', background: '#FEE', border: '1px solid #FAA', borderRadius: '6px', marginBottom: '16px', fontSize: '14px', color: '#A33' }}>{mensaje}</div>}
+        {mensaje && <CajaAviso aviso={mensaje} />}
         {estadoCarga === 'archivado' && archivadoInfo ? (
           <div style={caja}>
             <div style={{ fontSize: '18px', fontWeight: 700, marginBottom: '8px' }}>Este producto está archivado</div>
@@ -444,8 +531,6 @@ function EditarProductoInner() {
         <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#111', margin: 0 }}>{editingId ? '✏️ Editar Producto' : '+ Nuevo Producto'}</h1>
         <a href="/admin/productos" style={{ fontSize: '13px', color: '#888', textDecoration: 'none' }}>← Volver a la lista</a>
       </div>
-
-      {mensaje && <div style={{ padding: '12px 16px', background: mensaje.includes('Error') ? '#FEE' : '#EFE', border: `1px solid ${mensaje.includes('Error') ? '#FAA' : '#ADA'}`, borderRadius: '6px', marginBottom: '24px', fontSize: '14px', color: mensaje.includes('Error') ? '#A33' : '#3A3' }}>{mensaje}</div>}
 
       <div style={{ background: 'white', border: '1px solid #E5E5E5', borderRadius: '12px', padding: '32px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
 
@@ -588,26 +673,37 @@ function EditarProductoInner() {
               📎 Seleccionar imágenes
             </label>
             <input id="input-imagenes-producto" type="file" accept="image/*" multiple onChange={handleImagenes} style={{ display: 'none' }} />
-            <span style={{ marginLeft: '12px', fontSize: '12px', color: '#888' }}>Puedes seleccionar varias a la vez</span>
+            <span style={{ marginLeft: '12px', fontSize: '12px', color: '#888' }}>Puedes seleccionar varias a la vez · JPG, PNG, WebP o AVIF{imagenesExistentes.length > 0 ? ' · las nuevas se agregan al final' : ''}</span>
           </div>
-          {previewsNuevas.length > 0 && (
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-              {previewsNuevas.map((src, i) => (
-                <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+          {fotosNuevas.length > 0 && (
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              {fotosNuevas.map((foto, i) => {
+                const principal = i === 0 && imagenesExistentes.length === 0
+                const borde = foto.error ? '2px solid #D33' : principal ? '2px solid #C9A961' : '1px solid #4A4'
+                const etiqueta = foto.preparando ? 'Revisando…' : foto.error ? 'No se subirá' : principal ? 'Principal' : 'Nueva'
+                const fondoEtiqueta = foto.preparando ? '#888' : foto.error ? '#D33' : principal ? '#C9A961' : '#4A4'
+                return (
+                <div key={foto.clave} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', width: '120px' }}>
                     <div style={{ position: 'relative' }}>
-                      <img src={src} alt="" style={{ width: '100px', height: '100px', objectFit: 'contain', borderRadius: '8px', border: i === 0 ? '2px solid #C9A961' : '1px solid #4A4', background: 'white' }} />
-                      <button type="button" onClick={() => quitarImagenNueva(i)} style={{ position: 'absolute', top: '-6px', right: '-6px', width: '22px', height: '22px', borderRadius: '50%', background: '#F33', color: 'white', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 700 }}>×</button>
-                      <div style={{ position: 'absolute', bottom: '4px', left: '4px', padding: '2px 6px', background: i === 0 ? '#C9A961' : '#4A4', color: 'white', fontSize: '9px', borderRadius: '3px' }}>{i === 0 ? 'Principal' : 'Nueva'}</div>
+                      <img src={foto.preview} alt="" title={foto.file.name} style={{ width: '100px', height: '100px', objectFit: 'contain', borderRadius: '8px', border: borde, background: foto.error ? '#FFF5F5' : 'white' }} />
+                      <button type="button" onClick={() => quitarImagenNueva(i)} title="Quitar" style={{ position: 'absolute', top: '-6px', right: '-6px', width: '22px', height: '22px', borderRadius: '50%', background: '#F33', color: 'white', border: 'none', cursor: 'pointer', fontSize: '12px', fontWeight: 700 }}>×</button>
+                      <div style={{ position: 'absolute', bottom: '4px', left: '4px', padding: '2px 6px', background: fondoEtiqueta, color: 'white', fontSize: '9px', borderRadius: '3px', fontWeight: 600 }}>{etiqueta}</div>
                     </div>
+                    {foto.error && (
+                      <div style={{ fontSize: '11px', lineHeight: 1.35, color: '#A33', textAlign: 'center', wordBreak: 'break-word' }}>
+                        <strong style={{ display: 'block' }}>{foto.file.name}</strong>{foto.error}
+                      </div>
+                    )}
                     <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
                       <button type="button" onClick={() => moverPreview(i, -1)} disabled={i === 0} title="Mover a la izquierda" style={{ width: '24px', height: '24px', borderRadius: '4px', border: '1px solid #CCC', background: i === 0 ? '#F5F5F5' : 'white', color: i === 0 ? '#CCC' : '#333', cursor: i === 0 ? 'default' : 'pointer', fontSize: '12px' }}>{'<'}</button>
-                      {i !== 0 && (
+                      {i !== 0 && imagenesExistentes.length === 0 && (
                         <button type="button" onClick={() => hacerPrincipalPreview(i)} title="Hacer principal" style={{ padding: '0 8px', height: '24px', borderRadius: '4px', border: '1px solid #C9A961', background: 'white', color: '#8B7530', cursor: 'pointer', fontSize: '10px', fontWeight: 600 }}>Principal</button>
                       )}
-                      <button type="button" onClick={() => moverPreview(i, 1)} disabled={i === previewsNuevas.length - 1} title="Mover a la derecha" style={{ width: '24px', height: '24px', borderRadius: '4px', border: '1px solid #CCC', background: i === previewsNuevas.length - 1 ? '#F5F5F5' : 'white', color: i === previewsNuevas.length - 1 ? '#CCC' : '#333', cursor: i === previewsNuevas.length - 1 ? 'default' : 'pointer', fontSize: '12px' }}>{'>'}</button>
+                      <button type="button" onClick={() => moverPreview(i, 1)} disabled={i === fotosNuevas.length - 1} title="Mover a la derecha" style={{ width: '24px', height: '24px', borderRadius: '4px', border: '1px solid #CCC', background: i === fotosNuevas.length - 1 ? '#F5F5F5' : 'white', color: i === fotosNuevas.length - 1 ? '#CCC' : '#333', cursor: i === fotosNuevas.length - 1 ? 'default' : 'pointer', fontSize: '12px' }}>{'>'}</button>
                     </div>
                   </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -624,7 +720,7 @@ function EditarProductoInner() {
           ) : (
             <>
               <p style={{ fontSize: '12px', color: '#A87', marginBottom: '12px' }}>Si el producto tiene variantes, el cliente deberá elegir una. Deja el precio vacío para que herede el precio del producto. Guarda cada variante para subirle fotos.</p>
-              {varianteMsg && <div style={{ padding: '8px 12px', background: varianteMsg.includes('Error') ? '#FEE' : '#EFE', border: `1px solid ${varianteMsg.includes('Error') ? '#FAA' : '#ADA'}`, borderRadius: '6px', marginBottom: '12px', fontSize: '13px', color: varianteMsg.includes('Error') ? '#A33' : '#3A3' }}>{varianteMsg}</div>}
+              {varianteMsg && <CajaAviso aviso={varianteMsg} chica />}
 
               {variantes.length === 0 ? (
                 <p style={{ fontSize: '13px', color: '#888', textAlign: 'center', padding: '8px' }}>Este producto no tiene variantes.</p>
@@ -674,6 +770,9 @@ function EditarProductoInner() {
             </>
           )}
         </div>
+
+        {/* Aviso del último guardado: junto al botón, donde se está mirando */}
+        {mensaje && <CajaAviso aviso={mensaje} refCaja={refAviso} />}
 
         {/* Botones */}
         <div style={{ display: 'flex', gap: '12px' }}>

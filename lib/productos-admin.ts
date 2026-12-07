@@ -34,6 +34,16 @@ export async function bloqueoPorArchivado(productoId: number | null): Promise<Ne
   return null
 }
 
+// Siguiente posición libre para una foto nueva: la última que tenga + 1 (0 si no tiene fotos).
+// La calcula el servidor para que nunca se repitan posiciones.
+export async function siguientePosicion(tabla: 'producto_imagenes' | 'variante_imagenes', columna: 'producto_id' | 'variante_id', id: number): Promise<number> {
+  const db = createServiceClient()
+  const { data, error } = await db.from(tabla).select('posicion').eq(columna, id).order('posicion', { ascending: false }).limit(1)
+  if (error) throw new Error(`No se pudo leer la posición de las fotos: ${error.message}`)
+  const ultima = data?.[0]?.posicion
+  return typeof ultima === 'number' ? ultima + 1 : 0
+}
+
 // Borra UNA foto de producto: su archivo, su miniatura y su fila en producto_imagenes.
 // Es lo que ejecuta el botón de quitar foto del admin (/api/admin/delete-image).
 export async function borrarImagenProducto(imagenId: number): Promise<{ ok: true; rutas: string[] } | { ok: false; error: string }> {
@@ -41,12 +51,14 @@ export async function borrarImagenProducto(imagenId: number): Promise<{ ok: true
   const { data: imagen } = await db.from('producto_imagenes').select('id, url, url_miniatura').eq('id', imagenId).maybeSingle()
   if (!imagen) return { ok: false, error: 'Imagen no encontrada' }
 
+  // Primero la fila (si falla, la foto sigue completa y visible); después los archivos
+  const { error } = await db.from('producto_imagenes').delete().eq('id', imagenId)
+  if (error) return { ok: false, error: error.message }
+
   const rutas = rutasDeImagen(imagen, 'productos')
   if (rutas.length) {
     const { error: errStorage } = await db.storage.from('productos').remove(rutas)
-    if (errStorage) console.error('Error borrando archivos de imagen:', errStorage)
+    if (errStorage) console.error('Foto quitada, pero falló borrar sus archivos:', errStorage)
   }
-  const { error } = await db.from('producto_imagenes').delete().eq('id', imagenId)
-  if (error) return { ok: false, error: error.message }
   return { ok: true, rutas }
 }

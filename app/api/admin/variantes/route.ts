@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { rutasDeImagen } from '@/lib/optimizar-imagen'
 import { bloqueoPorArchivado, productoDeVariante } from '@/lib/productos-admin'
+import { refrescarTienda } from '@/lib/refrescar-tienda'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
       .select().single()
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    refrescarTienda('variante creada')
     return NextResponse.json(data)
   } catch {
     return NextResponse.json({ error: 'Error creando variante' }, { status: 500 })
@@ -84,6 +86,7 @@ export async function PUT(req: NextRequest) {
       .eq('id', id).select().single()
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    refrescarTienda('variante editada')
     return NextResponse.json(data)
   } catch {
     return NextResponse.json({ error: 'Error editando variante' }, { status: 500 })
@@ -112,5 +115,6 @@ export async function DELETE(req: NextRequest) {
   // Borrar la variante (las filas de variante_imagenes se borran solas por el ON DELETE CASCADE)
   const { error } = await supabaseAdmin.from('producto_variantes').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  refrescarTienda('variante borrada')
   return NextResponse.json({ success: true })
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { borrarImagenProducto, estadoProducto, MENSAJE_ARCHIVADO } from '@/lib/productos-admin'
+import { refrescarTienda } from '@/lib/refrescar-tienda'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,5 +26,6 @@ export async function DELETE(req: NextRequest) {
 
   const r = await borrarImagenProducto(id)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: 500 })
+  refrescarTienda('foto de producto borrada')
   return NextResponse.json({ success: true })
 }

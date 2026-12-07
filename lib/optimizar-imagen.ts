@@ -14,8 +14,11 @@ export const CALIDAD_PRINCIPAL = 90
 export const CALIDAD_MINIATURA = 85
 export const SUFIJO_MINIATURA = '-600'
 
-// Formatos de entrada aceptados (HEIC/HEIF no: sharp no los lee)
+// Formatos de entrada aceptados: JPG, PNG, WebP y AVIF (sharp lo reporta como 'heif' con compresión av1).
+// HEIC (fotos de iPhone: 'heif' con compresión hevc) no: sharp no lo puede leer.
 const FORMATOS_ACEPTADOS = new Set(['jpeg', 'png', 'webp'])
+export const MENSAJE_HEIC = 'Las fotos HEIC (formato del iPhone) no se aceptan. Ábrela y guárdala como JPG o PNG.'
+export const MENSAJE_FORMATO = 'Formato no aceptado. Sube una imagen JPG, PNG, WebP o AVIF.'
 
 export type ResultadoOptimizacion =
   | { ok: true; principal: Buffer; miniatura: Buffer; ancho: number; alto: number }
@@ -24,15 +27,22 @@ export type ResultadoOptimizacion =
 export async function optimizarImagen(entrada: ArrayBuffer | Buffer | Uint8Array): Promise<ResultadoOptimizacion> {
   const buffer = Buffer.isBuffer(entrada) ? entrada : Buffer.from(entrada as ArrayBuffer)
   let formato: string | undefined
+  let compresion: string | undefined
   try {
     // limitInputPixels evita imágenes gigantes que agoten la memoria (≈ 50 MP)
     const meta = await sharp(buffer, { limitInputPixels: 50_000_000 }).metadata()
     formato = meta.format
-  } catch {
-    return { ok: false, error: 'El archivo no es una imagen válida.' }
+    compresion = meta.compression
+  } catch (e) {
+    if (/pixel limit/i.test(String((e as Error)?.message))) {
+      return { ok: false, error: 'La imagen es demasiado grande (más de 50 megapíxeles). Redúcela a menos de 6000 px por lado.' }
+    }
+    return { ok: false, error: 'El archivo no es una imagen válida o está dañado.' }
   }
-  if (!formato || !FORMATOS_ACEPTADOS.has(formato)) {
-    return { ok: false, error: 'Formato no soportado. Sube una imagen JPG, PNG o WebP.' }
+  const esAvif = formato === 'heif' && compresion === 'av1'
+  if (formato === 'heif' && !esAvif) return { ok: false, error: MENSAJE_HEIC }
+  if (!formato || (!esAvif && !FORMATOS_ACEPTADOS.has(formato))) {
+    return { ok: false, error: MENSAJE_FORMATO }
   }
 
   try {

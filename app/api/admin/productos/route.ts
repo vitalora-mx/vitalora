@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { requireAdmin } from '@/lib/admin-auth'
 import { rutasDeImagen } from '@/lib/optimizar-imagen'
 import { estadoProducto, MENSAJE_ARCHIVADO } from '@/lib/productos-admin'
+import { refrescarTienda } from '@/lib/refrescar-tienda'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -79,6 +80,7 @@ export async function POST(req: NextRequest) {
       await supabaseAdmin.from('kit_componentes').insert(comps)
     }
 
+    refrescarTienda('producto creado')
     return NextResponse.json(producto)
   } catch (error) {
     return NextResponse.json({ error: 'Error creando producto' }, { status: 500 })
@@ -125,6 +127,7 @@ export async function PUT(req: NextRequest) {
       }
     }
 
+    refrescarTienda('producto editado')
     return NextResponse.json(data)
   } catch (error) {
     return NextResponse.json({ error: 'Error editando producto' }, { status: 500 })
@@ -156,6 +159,7 @@ export async function DELETE(req: NextRequest) {
       .update({ archivado: true, activo: false })
       .eq('id', id)
     if (errArch) return NextResponse.json({ error: errArch.message }, { status: 500 })
+    refrescarTienda('producto archivado')
     return NextResponse.json({ success: true, archivado: true })
   }
 
@@ -182,6 +186,7 @@ export async function DELETE(req: NextRequest) {
     const { error: errStorage } = await supabaseAdmin.storage.from('productos').remove(rutas)
     if (errStorage) console.error('Producto borrado, pero falló borrar sus archivos:', errStorage)
   }
+  refrescarTienda('producto borrado')
   return NextResponse.json({ success: true, archivado: false })
 }
 
