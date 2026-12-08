@@ -1,11 +1,18 @@
 import type { NextConfig } from "next";
 
+// Servidor de Supabase (de .env.local / variables de Vercel): miniaturas propias de los TikTok de Ritual
+const SUPABASE_HOST = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname : null
+
 const nextConfig: NextConfig = {
   // Solo desarrollo: permite abrir `npm run dev` desde el celular en la red local.
   allowedDevOrigins: ['192.168.1.74'],
   images: {
-    // Miniaturas de YouTube de "03 / Ritual" en el inicio: se sirven reducidas a la medida de la tarjeta
-    remotePatterns: [{ protocol: 'https', hostname: 'i.ytimg.com', pathname: '/vi/**', search: '' }],
+    // Miniaturas de "03 / Ritual" en el inicio (YouTube y la copia propia de los TikTok en el bucket ritual):
+    // se sirven reducidas a la medida de la tarjeta
+    remotePatterns: [
+      { protocol: 'https', hostname: 'i.ytimg.com', pathname: '/vi/**', search: '' },
+      ...(SUPABASE_HOST ? [{ protocol: 'https' as const, hostname: SUPABASE_HOST, pathname: '/storage/v1/object/public/ritual/**', search: '' }] : []),
+    ],
   },
   async redirects() {
     return [

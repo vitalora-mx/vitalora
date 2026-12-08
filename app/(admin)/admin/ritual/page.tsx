@@ -8,7 +8,10 @@ interface ProductoLite { id: number; nombre: string; marca: string; precio: numb
 interface VideoProd { producto_id: number; posicion: number }
 interface Video {
   id: number; slug: string; titulo: string; descripcion: string
-  youtube_url: string; youtube_id: string; tema_id: number | null
+  plataforma: 'youtube' | 'tiktok'
+  youtube_url: string | null; youtube_id: string | null
+  tiktok_id: string | null; tiktok_url: string | null; miniatura_url: string | null
+  tema_id: number | null
   tipo: string; posicion: number | null
   destacado_inicio: boolean; orden_inicio: number | null
   credito: string | null; formato: string
@@ -17,7 +20,7 @@ interface Video {
 }
 
 const emptyForm = {
-  titulo: '', descripcion: '', youtube_url: '', tema_id: '', tipo: 'ambos', posicion: '',
+  titulo: '', descripcion: '', url: '', tema_id: '', tipo: 'ambos', posicion: '',
   destacado_inicio: false, orden_inicio: '', credito: '',
 }
 
@@ -31,6 +34,20 @@ export default function AdminRitualPage() {
   const [saving, setSaving] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [form, setForm] = useState(emptyForm)
+
+  // Miniatura de TikTok subida a mano (respaldo si no se puede tomar la portada de TikTok, o para cambiarla)
+  const [miniaturaArchivo, setMiniaturaArchivo] = useState<File | null>(null)
+  const [vistaMiniatura, setVistaMiniatura] = useState<string | null>(null)
+  const [pideMiniatura, setPideMiniatura] = useState(false)
+  const [miniaturaActual, setMiniaturaActual] = useState<string | null>(null)
+  const esEnlaceTiktok = /tiktok\.com/i.test(form.url)
+
+  // Elegir (o quitar) la miniatura; la vista previa anterior se libera de la memoria
+  function elegirMiniatura(f: File | null) {
+    if (vistaMiniatura) URL.revokeObjectURL(vistaMiniatura)
+    setVistaMiniatura(f ? URL.createObjectURL(f) : null)
+    setMiniaturaArchivo(f)
+  }
 
   // Productos relacionados seleccionados (ids en orden)
   const [productosSel, setProductosSel] = useState<number[]>([])
@@ -60,6 +77,7 @@ export default function AdminRitualPage() {
 
   function abrirNuevo() {
     setForm(emptyForm)
+    elegirMiniatura(null); setPideMiniatura(false); setMiniaturaActual(null)
     setProductosSel([])
     setEditingId(null)
     setBusquedaProd('')
@@ -71,7 +89,7 @@ export default function AdminRitualPage() {
     setForm({
       titulo: v.titulo,
       descripcion: v.descripcion || '',
-      youtube_url: v.youtube_url,
+      url: (v.plataforma === 'tiktok' ? v.tiktok_url : v.youtube_url) || '',
       tema_id: v.tema_id ? String(v.tema_id) : '',
       tipo: v.tipo,
       posicion: v.posicion ? String(v.posicion) : '',
@@ -84,6 +102,8 @@ export default function AdminRitualPage() {
       .sort((a, b) => a.posicion - b.posicion)
       .map(r => r.producto_id)
     setProductosSel(sel)
+    elegirMiniatura(null); setPideMiniatura(false)
+    setMiniaturaActual(v.plataforma === 'tiktok' ? v.miniatura_url : null)
     setEditingId(v.id)
     setBusquedaProd('')
     setMensaje('')
@@ -91,24 +111,35 @@ export default function AdminRitualPage() {
   }
 
   async function guardar() {
-    if (!form.titulo || !form.youtube_url) { setMensaje('Faltan título o URL de YouTube'); return }
+    if (!form.titulo || !form.url) { setMensaje('Faltan título o URL del video'); return }
     if (form.destacado_inicio && !form.orden_inicio) { setMensaje('Elige el lugar del video en el inicio.'); return }
     setSaving(true)
     setMensaje('')
-    const res = await fetch('/api/admin/ritual-videos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        id: editingId,
-        ...form,
-        tema_id: form.tema_id ? Number(form.tema_id) : null,
-        orden_inicio: form.destacado_inicio ? Number(form.orden_inicio) : null,
-        productos: productosSel,
-      }),
-    })
-    const data = await res.json()
+    // FormData: los datos en JSON y, si es TikTok y se eligió, la miniatura
+    const fd = new FormData()
+    fd.append('datos', JSON.stringify({
+      id: editingId,
+      ...form,
+      tema_id: form.tema_id ? Number(form.tema_id) : null,
+      orden_inicio: form.destacado_inicio ? Number(form.orden_inicio) : null,
+      productos: productosSel,
+    }))
+    if (esEnlaceTiktok && miniaturaArchivo) fd.append('miniatura', miniaturaArchivo)
+    let res: Response
+    let data: { error?: string; id?: number; necesitaMiniatura?: boolean }
+    try {
+      res = await fetch('/api/admin/ritual-videos', { method: 'POST', body: fd })
+      data = await res.json().catch(() => ({
+        error: res.status === 413 ? 'La miniatura es demasiado pesada. Usa una de menos de 4 MB.' : 'Error al guardar',
+      }))
+    } catch {
+      setSaving(false)
+      setMensaje('No se pudo conectar. Revisa tu internet y vuelve a guardar.')
+      return
+    }
     setSaving(false)
     if (!res.ok) {
+      if (data.necesitaMiniatura) setPideMiniatura(true)
       // El video pudo quedar creado aunque fallaran sus productos: al reintentar se edita ese mismo, no se duplica
       if (data.id) { setEditingId(data.id); cargarTodo() }
       setMensaje(data.error || 'Error al guardar')
@@ -206,7 +237,10 @@ export default function AdminRitualPage() {
               <tr key={v.id} style={{ borderTop: '1px solid #F5F0E8', fontSize: '14px' }}>
                 <td style={{ padding: '12px 16px', fontWeight: 600, color: v.posicion ? 'var(--gold)' : '#CCC' }}>{v.posicion ?? '—'}</td>
                 <td style={{ padding: '12px 16px', fontWeight: 600, color: v.destacado_inicio ? 'var(--gold)' : '#CCC', whiteSpace: 'nowrap' }} title={v.destacado_inicio ? `Lugar ${v.orden_inicio} en el inicio` : 'No está en el inicio'}>{v.destacado_inicio ? `★ ${v.orden_inicio}` : '—'}</td>
-                <td style={{ padding: '12px 16px' }}>{v.titulo}</td>
+                <td style={{ padding: '12px 16px' }}>
+                  <span style={{ display: 'inline-block', marginRight: '8px', padding: '2px 7px', borderRadius: '4px', fontSize: '10px', fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', verticalAlign: '1px', background: v.plataforma === 'tiktok' ? '#0E0E0E' : '#FBE9E7', color: v.plataforma === 'tiktok' ? 'white' : '#C0392B' }}>{v.plataforma === 'tiktok' ? 'TikTok' : 'YouTube'}</span>
+                  {v.titulo}
+                </td>
                 <td style={{ padding: '12px 16px', color: '#6B6B6B' }}>{v.ritual_temas?.nombre || '—'}</td>
                 <td style={{ padding: '12px 16px', color: '#6B6B6B', textTransform: 'capitalize' }}>{v.tipo}</td>
                 <td style={{ padding: '12px 16px', color: '#6B6B6B' }}>{v.ritual_video_productos?.length || 0}</td>
@@ -233,8 +267,37 @@ export default function AdminRitualPage() {
             <input value={form.titulo} onChange={e => setForm({ ...form, titulo: e.target.value })} style={inputStyle} />
 
             {/* URL */}
-            <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', margin: '16px 0 6px' }}>URL de YouTube</label>
-            <input value={form.youtube_url} onChange={e => setForm({ ...form, youtube_url: e.target.value })} placeholder="https://youtube.com/watch?v=..." style={inputStyle} />
+            <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', margin: '16px 0 6px' }}>URL del video (YouTube o TikTok)</label>
+            <input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder="https://youtube.com/watch?v=…  o  https://vm.tiktok.com/…" style={inputStyle} />
+
+            {/* Miniatura de TikTok: se toma sola de TikTok; subirla a mano es el respaldo (o para cambiarla) */}
+            {esEnlaceTiktok && (
+              <div style={{ marginTop: '12px', padding: '14px 16px', borderRadius: '8px', border: `1px solid ${pideMiniatura ? '#E8B4B4' : '#E8E0D5'}`, background: pideMiniatura ? '#FDF3F1' : '#FCFAF6', display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
+                {(vistaMiniatura || miniaturaActual) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={vistaMiniatura || miniaturaActual!} alt="Miniatura" style={{ width: '54px', aspectRatio: '9 / 16', objectFit: 'cover', borderRadius: '4px', background: '#000', flex: 'none' }} />
+                )}
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '13px', color: '#0E0E0E', fontWeight: 600, marginBottom: '4px' }}>
+                    Miniatura {pideMiniatura && !miniaturaArchivo ? '(necesaria)' : '(opcional)'}
+                  </div>
+                  <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5 }}>
+                    {pideMiniatura
+                      ? 'No se pudo tomar la portada de TikTok. Sube una captura o la portada del video (vertical; JPG, PNG, WebP o AVIF; máximo 4 MB).'
+                      : miniaturaActual
+                        ? 'Ya hay una copia guardada. Sube otra imagen solo si quieres cambiarla.'
+                        : 'Vacía = se toma la portada de TikTok al guardar. Si TikTok no la da, te pediremos subirla.'}
+                  </p>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={e => {
+                      const f = e.target.files?.[0] || null
+                      if (f && f.size > 4 * 1024 * 1024) { setMensaje('La miniatura pesa más de 4 MB. Usa una imagen más ligera.'); e.target.value = ''; return }
+                      elegirMiniatura(f)
+                    }}
+                    style={{ fontSize: '13px' }} />
+                </div>
+              </div>
+            )}
 
             {/* Descripcion */}
             <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', margin: '16px 0 6px' }}>Descripción breve</label>
@@ -298,11 +361,11 @@ export default function AdminRitualPage() {
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', color: '#6B6B6B', marginBottom: '6px' }}>Crédito (creador o canal)</label>
                   <input value={form.credito} maxLength={80} onChange={e => setForm({ ...form, credito: e.target.value })}
-                    placeholder="Vacío = nombre del canal de YouTube" style={inputStyle} />
+                    placeholder={esEnlaceTiktok ? 'Vacío = @ del creador de TikTok' : 'Vacío = nombre del canal de YouTube'} style={inputStyle} />
                 </div>
               </div>
               <p style={{ margin: '10px 0 0', fontSize: '12px', color: '#6B6B6B', lineHeight: 1.5 }}>
-                En el inicio se lee &quot;Por {form.credito.trim() || 'canal de YouTube'}&quot;. El botón &quot;Ver producto&quot; lleva al <strong>primer</strong> producto relacionado de abajo.
+                En el inicio se lee &quot;Por {form.credito.trim() || (esEnlaceTiktok ? '@creador' : 'canal de YouTube')}&quot;. El botón &quot;Ver producto&quot; lleva al <strong>primer</strong> producto relacionado de abajo.
               </p>
             </div>
 

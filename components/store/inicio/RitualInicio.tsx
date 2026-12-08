@@ -4,16 +4,19 @@
 // - Franja negra con la identidad de Ritual. Computadora: fila de hasta 6; celular: se desliza con el dedo.
 // - Cada tarjeta: miniatura vertical (la vertical de YouTube en Shorts/reels; las horizontales se recortan
 //   al centro), tema en dorado, título, crédito del creador y "Ver producto" (primer producto relacionado).
-// - Al tocar la miniatura el video se abre encima de la página. El reproductor de YouTube (modo sin cookies)
-//   se carga solo en ese momento y se quita al cerrar: el inicio no descarga nada de YouTube antes.
+// - Al tocar la miniatura el video se abre encima de la página. El reproductor (YouTube en modo sin cookies,
+//   o el de TikTok) se carga solo en ese momento y se quita al cerrar: el inicio no descarga nada de
+//   YouTube ni de TikTok antes. La miniatura de TikTok es una copia propia (bucket ritual).
 // Estilos: inicio.css (bloque "03 Ritual").
 
 import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { VideoInicio } from '@/lib/inicio'
+import { reproductorTiktok, PERMISOS_TIKTOK } from '@/lib/ritual-video'
 
 function miniatura(v: VideoInicio, respaldo: boolean): string {
+  if (v.plataforma === 'tiktok') return v.miniatura_url || ''
   if (respaldo) return `https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`
   return `https://i.ytimg.com/vi/${v.youtube_id}/${v.vertical ? 'oar2' : 'maxresdefault'}.jpg`
 }
@@ -99,12 +102,21 @@ export default function RitualInicio({ videos }: { videos: VideoInicio[] }) {
         {abierto && (
           <div className={`in-rv-caja${abierto.vertical ? '' : ' horizontal'}`} onClick={e => { if (e.target === e.currentTarget) setAbierto(null) }}>
             <div className="in-rv-video">
-              <iframe
-                src={`https://www.youtube-nocookie.com/embed/${abierto.youtube_id}?autoplay=1&rel=0&playsinline=1&modestbranding=1`}
-                title={abierto.titulo}
-                allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                allowFullScreen
-              />
+              {abierto.plataforma === 'tiktok' && abierto.tiktok_id ? (
+                <iframe
+                  src={reproductorTiktok(abierto.tiktok_id)}
+                  title={abierto.titulo}
+                  allow={PERMISOS_TIKTOK}
+                  allowFullScreen
+                />
+              ) : (
+                <iframe
+                  src={`https://www.youtube-nocookie.com/embed/${abierto.youtube_id}?autoplay=1&rel=0&playsinline=1&modestbranding=1`}
+                  title={abierto.titulo}
+                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                />
+              )}
             </div>
             <div className="in-rv-info">
               {abierto.tema && <div className="in-rv-tema">{abierto.tema}</div>}

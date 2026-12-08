@@ -9,6 +9,7 @@ import LoraChat from '@/components/store/LoraChat'
 import { miniatura } from '@/lib/imagenes'
 import { soloMouse } from '@/lib/hover'
 import { BotonesTarjeta, stockDe, type VarianteCompra } from '@/components/store/producto/BotonesCompra'
+import { esTiktok, reproductorTiktok, PERMISOS_TIKTOK } from '@/lib/ritual-video'
 
 const SAGE = '#A8B5A0'
 
@@ -21,7 +22,9 @@ interface Producto {
 }
 interface Video {
   id: number; slug: string; titulo: string; descripcion: string
-  youtube_id: string; tipo: string
+  plataforma?: string | null; youtube_id: string | null
+  tiktok_id?: string | null; miniatura_url?: string | null; credito?: string | null
+  tipo: string
   ritual_temas: { nombre: string } | null
   productos: Producto[]
 }
@@ -29,6 +32,9 @@ interface Video {
 export default function RitualVideoCliente({ video }: { video: Video }) {
   const isMobile = useIsMobile()
   const [acordeonAbierto, setAcordeonAbierto] = useState(true)
+  // TikTok: el reproductor se carga solo al tocar la miniatura (la página no descarga nada de TikTok antes)
+  const [tiktokCargado, setTiktokCargado] = useState(false)
+  const tiktok = esTiktok(video) && video.tiktok_id ? video.tiktok_id : null
 
   function getImagen(p: Producto): string {
     const imgs = p.producto_imagenes?.slice().sort((a, b) => a.posicion - b.posicion)
@@ -65,15 +71,48 @@ export default function RitualVideoCliente({ video }: { video: Video }) {
           )}
 
           {/* Video embebido */}
-          <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', borderRadius: '8px', overflow: 'hidden', background: '#000', marginBottom: '40px', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
-            <iframe
-              src={`https://www.youtube.com/embed/${video.youtube_id}`}
-              title={video.titulo}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
-            />
-          </div>
+          {tiktok ? (
+            // TikTok (vertical): miniatura propia con play; al tocarla se carga el reproductor de TikTok
+            <div style={{ position: 'relative', width: isMobile ? 'min(100%, calc(78svh * 9 / 16))' : 'min(100%, 380px)', margin: '0 auto 40px', aspectRatio: '9/16', borderRadius: '8px', overflow: 'hidden', background: '#000', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
+              {tiktokCargado ? (
+                <iframe
+                  src={reproductorTiktok(tiktok)}
+                  title={video.titulo}
+                  allow={PERMISOS_TIKTOK}
+                  allowFullScreen
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
+                />
+              ) : (
+                <button type="button" onClick={() => setTiktokCargado(true)} aria-label={`Reproducir el video: ${video.titulo}`}
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', padding: 0, border: 'none', background: '#000', cursor: 'pointer' }}>
+                  {video.miniatura_url && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={video.miniatura_url} alt="" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  )}
+                  <span aria-hidden="true" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.18)' }}>
+                    <span style={{ width: '68px', height: '68px', borderRadius: '50%', background: 'rgba(232,228,218,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 30px rgba(0,0,0,0.35)' }}>
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="#0E0E0E"><path d="M8 5v14l11-7z" /></svg>
+                    </span>
+                  </span>
+                  {video.credito && (
+                    <span aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: '28px 16px 14px', background: 'linear-gradient(transparent, rgba(0,0,0,0.65))', color: '#E8E4DA', fontSize: '13px', textAlign: 'left' }}>
+                      Por <i>{video.credito}</i>
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', borderRadius: '8px', overflow: 'hidden', background: '#000', marginBottom: '40px', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
+              <iframe
+                src={`https://www.youtube.com/embed/${video.youtube_id}`}
+                title={video.titulo}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 'none' }}
+              />
+            </div>
+          )}
 
           {/* Acordeon de productos relacionados */}
           {video.productos && video.productos.length > 0 && (

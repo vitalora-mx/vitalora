@@ -16,7 +16,10 @@ export interface ProductoInicio {
   producto_variantes: VarianteInicio[] | null
 }
 export interface VideoInicio {
-  id: number; slug: string; titulo: string; youtube_id: string
+  id: number; slug: string; titulo: string
+  plataforma: 'youtube' | 'tiktok'
+  youtube_id: string | null
+  tiktok_id: string | null; miniatura_url: string | null   // TikTok: copia propia de la miniatura (bucket ritual)
   tema: string | null; credito: string | null; vertical: boolean
   producto: { nombre: string; href: string } | null   // el primer producto relacionado que se puede comprar
 }
@@ -54,7 +57,8 @@ const NUEVOS = 4
 const MARCAS_DESTACADAS = 8
 
 interface FilaVideo {
-  id: number; slug: string; titulo: string; youtube_id: string; tipo: string | null
+  id: number; slug: string; titulo: string; tipo: string | null
+  plataforma: string; youtube_id: string | null; tiktok_id: string | null; miniatura_url: string | null
   credito: string | null; formato: string
   ritual_temas: { nombre: string } | null
   ritual_video_productos: { posicion: number; productos: { nombre: string; slug: string; tipo: string | null; activo: boolean } | null }[] | null
@@ -66,7 +70,9 @@ function videoDeInicio(v: FilaVideo): VideoInicio {
     .map(r => r.productos)
     .find(p => p && p.activo && productoVisible(p))
   return {
-    id: v.id, slug: v.slug, titulo: v.titulo.replace(/\s+/g, ' ').trim(), youtube_id: v.youtube_id,
+    id: v.id, slug: v.slug, titulo: v.titulo.replace(/\s+/g, ' ').trim(),
+    plataforma: v.plataforma === 'tiktok' ? 'tiktok' : 'youtube',
+    youtube_id: v.youtube_id, tiktok_id: v.tiktok_id, miniatura_url: v.miniatura_url,
     tema: v.ritual_temas?.nombre || null, credito: v.credito, vertical: v.formato === 'vertical',
     producto: prod ? { nombre: prod.nombre, href: `/${prod.tipo === 'suplemento' ? 'suplementos' : 'cosmeticos'}/producto/${prod.slug}` } : null,
   }
@@ -87,7 +93,7 @@ export async function obtenerDatosInicio(): Promise<DatosInicio> {
       .order('created_at', { ascending: false })
       .limit(40),
     sb.from('ritual_videos')
-      .select('id, slug, titulo, youtube_id, tipo, credito, formato, ritual_temas(nombre), ritual_video_productos(posicion, productos(nombre, slug, tipo, activo))')
+      .select('id, slug, titulo, plataforma, youtube_id, tiktok_id, miniatura_url, tipo, credito, formato, ritual_temas(nombre), ritual_video_productos(posicion, productos(nombre, slug, tipo, activo))')
       .eq('activo', true).eq('destacado_inicio', true)
       .order('orden_inicio', { ascending: true })
       .limit(MAX_DESTACADOS_INICIO),

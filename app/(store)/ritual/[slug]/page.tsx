@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import RitualVideoCliente from './RitualVideoCliente'
 import { productoVisible, videoVisible } from '@/lib/tienda'
+import { esTiktok, miniaturaVideo, reproductorTiktok } from '@/lib/ritual-video'
 
 export const revalidate = 3600
 
@@ -67,9 +68,7 @@ export async function generateMetadata(
   const base = limpiarTexto(v.descripcion) || titulo
   const description = `${recortar(base, 120)}. Aprende con Vitalora K-Beauty.`
   const url = `https://vitalora.com.mx/ritual/${v.slug}`
-  const thumbnail = v.youtube_id
-    ? `https://i.ytimg.com/vi/${v.youtube_id}/hqdefault.jpg`
-    : undefined
+  const thumbnail = miniaturaVideo(v)
 
   return {
     title: { absolute: title },
@@ -102,9 +101,10 @@ export default async function RitualVideoPage(
 
   if (!video) notFound()
 
-  const thumbnail = video.youtube_id
-    ? `https://i.ytimg.com/vi/${video.youtube_id}/hqdefault.jpg`
-    : undefined
+  const thumbnail = miniaturaVideo(video)
+  const embedUrl = esTiktok(video)
+    ? reproductorTiktok(video.tiktok_id, false)
+    : video.youtube_id ? `https://www.youtube.com/embed/${video.youtube_id}` : undefined
 
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
@@ -112,7 +112,7 @@ export default async function RitualVideoPage(
     name: limpiarTexto(video.titulo),
     description: limpiarTexto(video.descripcion) || limpiarTexto(video.titulo),
     thumbnailUrl: thumbnail ? [thumbnail] : undefined,
-    embedUrl: video.youtube_id ? `https://www.youtube.com/embed/${video.youtube_id}` : undefined,
+    embedUrl,
     uploadDate: video.created_at,
     publisher: { '@type': 'Organization', name: 'Vitalora' },
   }
