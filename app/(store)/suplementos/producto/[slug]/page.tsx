@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import { construirProductSchema } from '@/lib/structured-data'
 import { ogImagenProducto } from '@/lib/compartir'
+import { buscarRedireccionProducto } from '@/lib/redirecciones-producto'
 import ProductoSuplementoCliente from './ProductoSuplementoCliente'
 
 export const revalidate = 3600
@@ -74,7 +75,9 @@ export async function generateMetadata(
   }
 
   const nombreLimpio = limpiarTexto(p.nombre)
-  const title = p.seo_title || `${recortar(nombreLimpio, 45)} | Vitalora`
+  // Nombre completo: cortado a 45 caracteres, los productos de una misma línea
+  // quedaban con el mismo título y Google los marcaba como duplicados
+  const title = p.seo_title || `${nombreLimpio} | Vitalora`
 
   const base = limpiarTexto(p.descripcion) || nombreLimpio
   const description =
@@ -123,7 +126,15 @@ export default async function ProductoSuplementoPage(
   const { slug } = await params
   const producto = await obtenerProducto(slug)
 
-  if (!producto) notFound()
+  if (!producto) {
+    // Producto borrado, archivado, desactivado o con slug cambiado: redirigir en lugar de 404
+    const r = await buscarRedireccionProducto(slug)
+    if (r) {
+      if (r.permanente) permanentRedirect(r.destino)
+      redirect(r.destino)
+    }
+    notFound()
+  }
 
   const resenas = await obtenerResenas(producto.id)
 
