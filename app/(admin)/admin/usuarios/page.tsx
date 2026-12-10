@@ -46,6 +46,26 @@ export default function AdminUsuariosPage() {
     if (yo) cargar()
   }, [yo])
 
+  // Verificación en dos pasos encendida: el dueño puede reiniciarla a otros
+  const [dosPasos, setDosPasos] = useState(false)
+  useEffect(() => {
+    fetch('/api/admin/dos-pasos', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).then(d => setDosPasos(!!d?.activa)).catch(() => {})
+  }, [])
+
+  async function reiniciarDosPasos(id: string, nombre: string) {
+    if (!confirm(`¿Reiniciar la verificación en dos pasos de ${nombre}? Se quitan su app, sus códigos de respaldo y sus dispositivos de confianza; al entrar tendrá que registrar la app otra vez. Le avisaremos por correo.`)) return
+    const codigo = window.prompt('Para confirmar, escribe el código de 6 números de TU app de autenticación:')?.replace(/D/g, '')
+    if (!codigo) return
+    try {
+      const res = await fetch('/api/admin/dos-pasos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accion: 'reiniciar_otro', adminId: id, codigo }) })
+      const data = await res.json().catch(() => ({}))
+      setMensaje(res.ok ? `✓ Se reinició la verificación en dos pasos de ${nombre}.` : 'Error: ' + (data.error || 'no se pudo reiniciar.'))
+    } catch {
+      setMensaje('Error al reiniciar.')
+    }
+    setTimeout(() => setMensaje(''), 8000)
+  }
+
   async function cargar() {
     if (!yo) return
     setLoading(true)
@@ -242,6 +262,13 @@ export default function AdminUsuariosPage() {
                 {!esYo && u.rol !== 'dueno' && (
                   <button onClick={() => toggleActivo(u.id, u.activo)} style={{ padding: '6px 12px', background: u.activo ? 'white' : '#0E0E0E', color: u.activo ? '#B91C1C' : '#C9A961', border: u.activo ? '1px solid #E5B4B4' : 'none', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}>
                     {u.activo ? 'Desactivar' : 'Reactivar'}
+                  </button>
+                )}
+
+                {/* Reiniciar su verificación en dos pasos (si perdió celular y códigos) */}
+                {dosPasos && !esYo && u.rol !== 'dueno' && (
+                  <button onClick={() => reiniciarDosPasos(u.id, u.nombre)} title="Si perdió su celular y sus códigos de respaldo" style={{ padding: '6px 10px', background: 'white', color: '#0E0E0E', border: '1px solid #DDD', borderRadius: '6px', fontSize: '12px', cursor: 'pointer', fontFamily: 'inherit' }}>
+                    Reiniciar 2 pasos
                   </button>
                 )}
 

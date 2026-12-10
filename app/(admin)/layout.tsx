@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { puedeVer, ROL_LABEL, type RolAdmin } from '@/lib/admin-permisos'
+import { PantallaCodigo, PantallaInscribir } from '@/components/admin/DosPasos'
 
 const ICON = (path: string) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: path }} />
@@ -165,6 +166,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [entrando, setEntrando] = useState(false)
   const [menuAbierto, setMenuAbierto] = useState(false)
   const haySesionRef = useRef(false)
+  // Verificación en dos pasos: qué pantalla falta tras la contraseña (y de quién es la sesión)
+  const [dosPasos, setDosPasos] = useState<{ paso: 'codigo' | 'inscribir'; usuario: AdminUser; aviso?: string } | null>(null)
+  const dosPasosRef = useRef(false)
+  useEffect(() => { dosPasosRef.current = !!dosPasos }, [dosPasos])
 
   // La sesión vive en cookies httpOnly; el servidor dice quién es el usuario.
   // Se revisa al cargar, al cambiar de sección y cada 5 minutos.
@@ -178,7 +183,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         const res = await fetch('/api/admin/auth', { cache: 'no-store' })
         const d = await res.json().catch(() => ({}))
         if (cancelado) return
-        if (res.ok && d.valido) {
+        // Con una pantalla de dos pasos abierta (por ejemplo, mostrando los códigos de respaldo) no se cambia nada
+        if (dosPasosRef.current) return
+        if (res.ok && d.dosPasos) {
+          setDosPasos({ paso: d.dosPasos, usuario: d.usuario })
+          setUsuario(null)
+        } else if (res.ok && d.valido) {
           haySesionRef.current = true
           setUsuario(d.usuario)
         } else {
@@ -213,6 +223,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       const data = await res.json()
       if (data.error) {
         setError(data.error)
+      } else if (data.paso === 'codigo' || data.paso === 'inscribir') {
+        // Falta la verificación en dos pasos
+        setDosPasos({ paso: data.paso, usuario: data.usuario })
+        setPassword('')
       } else {
         // La sesión quedó en cookies httpOnly; aquí solo guardamos los datos para pintar el panel
         haySesionRef.current = true
@@ -233,8 +247,17 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
     haySesionRef.current = false
     setUsuario(null)
+    setDosPasos(null)
     setError('')
     setMenuAbierto(false)
+  }
+
+  // Dos pasos completos: entrar al panel
+  function dosPasosListo() {
+    if (!dosPasos) return
+    haySesionRef.current = true
+    setUsuario(dosPasos.usuario)
+    setDosPasos(null)
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -242,6 +265,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   if (checking) return null
+
+  if (dosPasos?.paso === 'codigo') {
+    return <PantallaCodigo nombre={dosPasos.usuario.nombre} onListo={dosPasosListo} onSalir={handleLogout}
+      onInscribir={aviso => setDosPasos({ ...dosPasos, paso: 'inscribir', aviso })} />
+  }
+  if (dosPasos?.paso === 'inscribir') {
+    return <PantallaInscribir nombre={dosPasos.usuario.nombre} aviso={dosPasos.aviso} onListo={dosPasosListo} onSalir={handleLogout} />
+  }
 
   // Pantalla de login
   if (!usuario) {

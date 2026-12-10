@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { crearClienteAuthAdmin, requireAdmin, ADMIN_COOKIE } from '@/lib/admin-auth'
 import { cookies } from 'next/headers'
+import { pasoDosPasos } from '@/lib/admin-2fa'
+import type { RolAdmin } from '@/lib/admin-permisos'
 
 // POST: login de administrador.
 // Inicia sesión con un cliente creado en esta petición (llave anon) que guarda
@@ -44,8 +46,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error }, { status: 403 })
     }
 
+    // 3) Verificación en dos pasos: qué le falta (listo, código o registrar el autenticador)
+    const paso = await pasoDosPasos({
+      user: loginData.user, accessToken: loginData.session?.access_token, adminId: adminUser.id, rol: adminUser.rol as RolAdmin,
+    })
+
     return NextResponse.json({
       ok: true,
+      paso,
       usuario: {
         id: adminUser.id,
         email: adminUser.email,
@@ -60,9 +68,11 @@ export async function POST(request: Request) {
 }
 
 // GET: devuelve el admin de la sesión actual (cookie). 401 si no hay sesión válida.
+// Si falta la verificación en dos pasos: { valido: false, dosPasos, usuario } para mostrar esa pantalla.
 export async function GET(request: Request) {
-  const adminAuth = await requireAdmin(request)
+  const adminAuth = await requireAdmin(request, undefined, { sin2fa: true })
   if (!adminAuth.ok) return adminAuth.response
+  if (adminAuth.paso !== 'listo') return NextResponse.json({ valido: false, dosPasos: adminAuth.paso, usuario: adminAuth.admin })
   return NextResponse.json({ valido: true, usuario: adminAuth.admin })
 }
 

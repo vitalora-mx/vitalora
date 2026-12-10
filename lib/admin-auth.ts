@@ -3,12 +3,15 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { puedeVer, type RolAdmin } from '@/lib/admin-permisos'
+import { pasoDosPasos, type PasoDosPasos } from '@/lib/admin-2fa'
 
 // ============================================================
 // Sesión del panel de administración
 // - La sesión es la de Supabase Auth, guardada en cookies httpOnly "vt-admin*".
 // - Caduca 12 horas después del último inicio de sesión con contraseña
 //   (last_sign_in_at del usuario, que viene de Supabase y no del navegador).
+// - Con la verificación en dos pasos encendida (lib/admin-2fa.ts), además exige el código
+//   (o un dispositivo de confianza) a quien tiene autenticador, y obliga a dueño y gerente a tenerlo.
 // ============================================================
 
 export const ADMIN_COOKIE = 'vt-admin'
@@ -24,7 +27,7 @@ export interface AdminSesion {
 }
 
 type ResultadoAdmin =
-  | { ok: true; admin: AdminSesion }
+  | { ok: true; admin: AdminSesion; paso: PasoDosPasos }
   | { ok: false; response: NextResponse }
 
 // Cliente de Supabase Auth para el panel, creado en cada petición con la llave anon.
@@ -68,13 +71,15 @@ function fallo(status: 401 | 403, error: string): ResultadoAdmin {
 //   permiso: sección de lib/admin-permisos.ts (ej. '/admin/pedidos') o lista
 //            de secciones (basta con tener una). Sin permiso = cualquier admin activo.
 //   opciones.roles: si se indica, además exige uno de esos roles.
+//   opciones.sin2fa: deja pasar aunque falte la verificación en dos pasos (solo las rutas
+//                    que la completan); el paso que falta viene en `paso`.
 // Uso:
 //   const adminAuth = await requireAdmin(req, '/admin/pedidos')
 //   if (!adminAuth.ok) return adminAuth.response
 export async function requireAdmin(
   _req: Request,
   permiso?: string | string[],
-  opciones?: { roles?: RolAdmin[] }
+  opciones?: { roles?: RolAdmin[]; sin2fa?: boolean }
 ): Promise<ResultadoAdmin> {
   const supabase = await crearClienteAuthAdmin()
 
@@ -101,6 +106,19 @@ export async function requireAdmin(
 
   const rol = admin.rol as RolAdmin
 
+  // Verificación en dos pasos (no hace nada si el interruptor está apagado)
+  const { data: ses } = await supabase.auth.getSession()
+  const paso = await pasoDosPasos({ user, accessToken: ses.session?.access_token, adminId: admin.id, rol })
+  if (paso !== 'listo' && !opciones?.sin2fa) {
+    return {
+      ok: false,
+      response: NextResponse.json({
+        error: paso === 'codigo' ? 'Falta el código de verificación. Inicia sesión de nuevo.' : 'Activa la verificación en dos pasos para entrar al panel.',
+        dosPasos: paso,
+      }, { status: 401 }),
+    }
+  }
+
   // 4) Permiso por sección
   if (permiso) {
     const secciones = Array.isArray(permiso) ? permiso : [permiso]
@@ -115,5 +133,5 @@ export async function requireAdmin(
   }
 
   // El correo de Supabase Auth es el de verdad (admin_usuarios guarda una copia)
-  return { ok: true, admin: { id: admin.id, email: user.email ?? admin.email, nombre: admin.nombre, rol } }
+  return { ok: true, paso, admin: { id: admin.id, email: user.email ?? admin.email, nombre: admin.nombre, rol } }
 }

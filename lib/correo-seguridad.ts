@@ -92,3 +92,50 @@ export function enviarCorreoCambiado(p: { email: string; nuevo: string }) {
       <p style="${PARRAFO}"><strong>¿No fuiste tú?</strong> Escríbenos de inmediato a <a href="mailto:hola@vitalora.com.mx" style="color:#A8873F;">hola@vitalora.com.mx</a> para recuperar tu cuenta.</p>`),
   }, 'correo cambiado')
 }
+
+// ── Verificación en dos pasos del panel ──────────────────────────────────────
+
+export function enviarDosPasosActivada(p: { email: string }) {
+  return enviarCorreo({
+    from: DE,
+    to: p.email,
+    subject: 'Activaste la verificación en dos pasos — Panel de Vitalora',
+    html: plantilla('Verificación en dos pasos activada', `
+      <p style="${PARRAFO}">El ${escapar(ahoraMexico())} (hora del centro de México) se registró una app de autenticación en tu cuenta del panel de Vitalora. Desde ahora, al entrar te pediremos un código de esa app.</p>
+      <p style="${PARRAFO}">Guarda tus códigos de respaldo en un lugar seguro: son la forma de entrar si pierdes el celular.</p>
+      <p style="${PIE}">¿No fuiste tú? Avisa de inmediato al dueño del panel.</p>`),
+  }, '2fa activada')
+}
+
+export function enviarCodigoRespaldoUsado(p: { email: string }) {
+  return enviarCorreo({
+    from: DE,
+    to: p.email,
+    subject: 'Se usó un código de respaldo — Panel de Vitalora',
+    html: plantilla('Se usó un código de respaldo', `
+      <p style="${PARRAFO}">El ${escapar(ahoraMexico())} (hora del centro de México) se entró al panel de Vitalora con uno de tus códigos de respaldo. Por seguridad quitamos tu app de autenticación anterior, tus dispositivos de confianza y tus otros códigos: hay que registrar la app otra vez.</p>
+      <p style="${PIE}">¿No fuiste tú? Cambia tu contraseña y avisa de inmediato al dueño del panel.</p>`),
+  }, 'código de respaldo usado')
+}
+
+export function enviarDosPasosReiniciada(p: { email: string; por: string }) {
+  return enviarCorreo({
+    from: DE,
+    to: p.email,
+    subject: 'Se reinició tu verificación en dos pasos — Panel de Vitalora',
+    html: plantilla('Verificación en dos pasos reiniciada', `
+      <p style="${PARRAFO}">El ${escapar(ahoraMexico())} (hora del centro de México), ${escapar(p.por)} reinició la verificación en dos pasos de tu cuenta del panel de Vitalora. La próxima vez que entres tendrás que registrar tu app de autenticación otra vez.</p>
+      <p style="${PIE}">¿No lo pediste? Avisa de inmediato al dueño del panel.</p>`),
+  }, '2fa reiniciada')
+}
+
+export function enviarDosPasosDesactivada(p: { email: string }) {
+  return enviarCorreo({
+    from: DE,
+    to: p.email,
+    subject: 'Desactivaste la verificación en dos pasos — Panel de Vitalora',
+    html: plantilla('Verificación en dos pasos desactivada', `
+      <p style="${PARRAFO}">El ${escapar(ahoraMexico())} (hora del centro de México) se quitó la app de autenticación de tu cuenta del panel de Vitalora. Desde ahora entras solo con tu contraseña.</p>
+      <p style="${PIE}">¿No fuiste tú? Cambia tu contraseña y avisa de inmediato al dueño del panel.</p>`),
+  }, '2fa desactivada')
+}

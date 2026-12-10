@@ -4,12 +4,23 @@
 import { useEffect, useState } from 'react'
 import { ROL_LABEL, type RolAdmin } from '@/lib/admin-permisos'
 import SeguridadCuenta from '@/components/cuenta/SeguridadCuenta'
+import { SeccionDosPasos } from '@/components/admin/DosPasos'
 
 interface Yo { id: string; email: string; nombre: string; rol: RolAdmin }
 
 const S: React.CSSProperties = { width: '100%', padding: '12px 14px', border: '1px solid #DDD', borderRadius: '6px', fontSize: '14px', fontFamily: 'inherit', outline: 'none', background: 'white', boxSizing: 'border-box' }
 const L: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 600, color: '#555', marginBottom: '6px', letterSpacing: '0.05em' }
 const TARJETA: React.CSSProperties = { background: 'white', border: '1px solid #E8E4DA', borderRadius: '8px', padding: '24px', marginBottom: '20px' }
+
+// Tarjeta solo si hay algo que mostrar (la sección se oculta sola con el interruptor apagado)
+function SeccionDosPasosTarjeta() {
+  return (
+    <>
+      <div className="tarjeta-dos-pasos"><SeccionDosPasos /></div>
+      <style>{`.tarjeta-dos-pasos:not(:empty){background:white;border:1px solid #E8E4DA;border-radius:8px;padding:24px;margin-bottom:20px}`}</style>
+    </>
+  )
+}
 
 export default function MiCuentaAdminPage() {
   const [yo, setYo] = useState<Yo | null>(null)
@@ -67,6 +78,9 @@ export default function MiCuentaAdminPage() {
       <div style={TARJETA}>
         <SeguridadCuenta endpoint="/api/admin/mi-cuenta" emailActual={yo.email} estiloInput={S} estiloEtiqueta={L} />
       </div>
+
+      {/* Solo aparece con la verificación en dos pasos encendida (ADMIN_DOS_PASOS=activa) */}
+      <SeccionDosPasosTarjeta />
     </div>
   )
 }
