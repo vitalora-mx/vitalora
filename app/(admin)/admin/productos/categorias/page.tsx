@@ -4,20 +4,32 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import ReactMarkdown from 'react-markdown'
 import CamposGoogle from '@/components/admin/CamposGoogle'
-import { DEFECTO_COSMETICOS, LIMITE_TITULO_PAGINA, LIMITE_TEXTO_CATEGORIA } from '@/lib/categoria-textos'
+import { LIMITE_TITULO_PAGINA, LIMITE_TEXTO_CATEGORIA, textosPaginaCategoria } from '@/lib/categoria-textos'
+import { TODAS } from '@/lib/categorias-cosmeticos'
 
-// Textos de las páginas de categoría de la tienda (tabla categoria_textos).
-// Por ahora solo la página general de cosméticos (/cosmeticos, categoría 'Todas'):
-// título principal (H1), texto debajo de los productos y título/descripción para Google.
+// Textos de las páginas de categoría de la tienda (tabla categoria_textos): la página general de
+// cosméticos (/cosmeticos, 'Todas') y cada subcategoría (/cosmeticos/serum…): título principal (H1),
+// texto debajo de los productos y título/descripción para Google.
 
 interface Fila {
   titulo: string | null; contenido: string; seo_title: string | null; seo_description: string | null
   activo: boolean; updated_at: string | null; updated_by: string | null
 }
+interface Resumen { categoria: string; ruta: string; productos: number; editada: string | null }
 
 const vacio = { titulo: '', contenido: '', seo_title: '', seo_description: '', activo: true }
 
+function aForm(d: Fila | null) {
+  if (!d) return vacio
+  return {
+    titulo: d.titulo || '', contenido: d.contenido || '',
+    seo_title: d.seo_title || '', seo_description: d.seo_description || '', activo: d.activo,
+  }
+}
+
 export default function AdminCategoriasPage() {
+  const [lista, setLista] = useState<Resumen[]>([])
+  const [categoria, setCategoria] = useState(TODAS)
   const [form, setForm] = useState(vacio)
   const [guardado, setGuardado] = useState(vacio)
   const [info, setInfo] = useState<{ updated_at: string | null; updated_by: string | null } | null>(null)
@@ -26,27 +38,36 @@ export default function AdminCategoriasPage() {
   const [mensaje, setMensaje] = useState<{ texto: string; error: boolean } | null>(null)
   const [verPrevia, setVerPrevia] = useState(false)
 
+  // Lista del selector (dirección, productos activos, si tiene textos propios); se vuelve a pedir al guardar
+  const [versionLista, setVersionLista] = useState(0)
   useEffect(() => {
+    let vigente = true
+    fetch('/api/admin/categorias?resumen=1')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => { if (vigente && Array.isArray(data)) setLista(data) })
+      .catch(() => {})
+    return () => { vigente = false }
+  }, [versionLista])
+
+  useEffect(() => {
+    let vigente = true
     async function cargar() {
       try {
-        const res = await fetch('/api/admin/categorias?tipo=cosmetico&categoria=Todas')
+        const res = await fetch(`/api/admin/categorias?tipo=cosmetico&categoria=${encodeURIComponent(categoria)}`)
         const data = (await res.json().catch(() => null)) as (Fila & { error?: string }) | null
         if (!res.ok) throw new Error(data?.error || 'No se pudo cargar')
-        if (data) {
-          const f = {
-            titulo: data.titulo || '', contenido: data.contenido || '',
-            seo_title: data.seo_title || '', seo_description: data.seo_description || '', activo: data.activo,
-          }
-          setForm(f); setGuardado(f)
-          setInfo({ updated_at: data.updated_at, updated_by: data.updated_by })
-        }
+        if (!vigente) return
+        const f = aForm(data)
+        setForm(f); setGuardado(f)
+        setInfo(data ? { updated_at: data.updated_at, updated_by: data.updated_by } : null)
       } catch (e) {
-        setMensaje({ texto: 'Error: ' + (e instanceof Error ? e.message : 'no se pudo cargar'), error: true })
+        if (vigente) setMensaje({ texto: 'Error: ' + (e instanceof Error ? e.message : 'no se pudo cargar'), error: true })
       }
-      setLoading(false)
+      if (vigente) setLoading(false)
     }
     cargar()
-  }, [])
+    return () => { vigente = false }
+  }, [categoria])
 
   const cambios = JSON.stringify(form) !== JSON.stringify(guardado)
 
@@ -58,6 +79,13 @@ export default function AdminCategoriasPage() {
     return () => window.removeEventListener('beforeunload', aviso)
   }, [cambios])
 
+  function elegir(nueva: string) {
+    if (nueva === categoria) return
+    if (cambios && !confirm('Hay cambios sin guardar en esta categoría. ¿Cambiar de todos modos y perderlos?')) return
+    setMensaje(null); setVerPrevia(false); setLoading(true)
+    setCategoria(nueva)
+  }
+
   function handleChange(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) {
     setForm(f => ({ ...f, [e.target.name]: e.target.value }))
   }
@@ -67,22 +95,26 @@ export default function AdminCategoriasPage() {
     try {
       const res = await fetch('/api/admin/categorias', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tipo: 'cosmetico', categoria: 'Todas', ...form }),
+        body: JSON.stringify({ tipo: 'cosmetico', categoria, ...form }),
       })
       const data = (await res.json().catch(() => null)) as (Fila & { error?: string }) | null
       if (!res.ok || !data) throw new Error(data?.error || 'No se pudo guardar')
-      const f = {
-        titulo: data.titulo || '', contenido: data.contenido || '',
-        seo_title: data.seo_title || '', seo_description: data.seo_description || '', activo: data.activo,
-      }
+      const f = aForm(data)
       setForm(f); setGuardado(f)
       setInfo({ updated_at: data.updated_at, updated_by: data.updated_by })
-      setMensaje({ texto: '✓ Guardado. La página de cosméticos ya muestra los cambios.', error: false })
+      setMensaje({ texto: '✓ Guardado. La página ya muestra los cambios.', error: false })
+      setVersionLista(v => v + 1)
     } catch (e) {
       setMensaje({ texto: 'Error: ' + (e instanceof Error ? e.message : 'no se pudo guardar'), error: true })
     }
     setGuardando(false)
   }
+
+  const actual = lista.find(l => l.categoria === categoria)
+  const ruta = actual?.ruta || '/cosmeticos'
+  const esTodas = categoria === TODAS
+  const defecto = textosPaginaCategoria(categoria, null)
+  const vacia = !esTodas && actual && actual.productos === 0
 
   const S: React.CSSProperties = { width: '100%', padding: '10px 14px', border: '1px solid #DDD', borderRadius: '6px', fontSize: '14px', fontFamily: 'inherit', outline: 'none', background: 'white', boxSizing: 'border-box' }
   const L: React.CSSProperties = { display: 'block', fontSize: '12px', fontWeight: 600, color: '#555', marginBottom: '6px', letterSpacing: '0.05em' }
@@ -95,9 +127,24 @@ export default function AdminCategoriasPage() {
       <div style={{ margin: '12px 0 24px' }}>
         <h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 6px' }}>Categorías</h1>
         <p style={{ fontSize: '14px', color: '#666', margin: 0, lineHeight: 1.5 }}>
-          Título principal, texto debajo de los productos y textos para Google de las páginas de categoría.
-          Por ahora solo la página general de cosméticos; las subcategorías (Sérum, Protector Solar…) llegarán con sus propias páginas.
+          Título principal, texto debajo de los productos y textos para Google de la página general de cosméticos
+          y de cada subcategoría. Los campos vacíos usan un texto automático.
         </p>
+      </div>
+
+      {/* Selector de página */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
+        {(lista.length ? lista : [{ categoria: TODAS, ruta: '/cosmeticos', productos: 0, editada: null }]).map(l => {
+          const activa = l.categoria === categoria
+          return (
+            <button key={l.categoria} type="button" onClick={() => elegir(l.categoria)}
+              style={{ padding: '8px 14px', borderRadius: '100px', border: `1px solid ${activa ? '#111' : '#DDD'}`, background: activa ? '#111' : 'white', color: activa ? 'white' : l.productos === 0 && l.categoria !== TODAS ? '#999' : '#111', fontSize: '13px', cursor: 'pointer', fontFamily: 'inherit' }}>
+              {l.categoria === TODAS ? 'Todas (página general)' : l.categoria}
+              <span style={{ marginLeft: '6px', fontSize: '11px', opacity: 0.7 }}>{l.productos}</span>
+              {l.editada && <span title="Tiene textos propios" style={{ marginLeft: '4px' }}>✎</span>}
+            </button>
+          )
+        })}
       </div>
 
       {loading ? (
@@ -106,13 +153,15 @@ export default function AdminCategoriasPage() {
         <div style={{ background: 'white', border: '1px solid #E5E5E5', borderRadius: '12px', padding: '32px', boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '12px', flexWrap: 'wrap', marginBottom: '24px' }}>
             <div>
-              <div style={{ fontSize: '18px', fontWeight: 700, color: '#111' }}>Cosméticos — página general</div>
+              <div style={{ fontSize: '18px', fontWeight: 700, color: '#111' }}>{esTodas ? 'Cosméticos — página general' : categoria}</div>
               <div style={{ fontSize: '13px', color: '#888', marginTop: '4px' }}>
-                vitalora.com.mx/cosmeticos
+                vitalora.com.mx{ruta}
+                {actual && <> · {actual.productos} producto{actual.productos === 1 ? '' : 's'} activo{actual.productos === 1 ? '' : 's'}</>}
                 {info?.updated_at && <> · Última edición: {new Date(info.updated_at).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })}{info.updated_by ? ` por ${info.updated_by}` : ''}</>}
               </div>
+              {vacia && <div style={{ fontSize: '12px', color: '#B26A00', marginTop: '6px' }}>Sin productos activos: la página existe pero Google no la indexa ni está en el sitemap hasta que tenga al menos uno.</div>}
             </div>
-            <a href="/cosmeticos" target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', color: '#111' }}>Ver página ↗</a>
+            <a href={ruta} target="_blank" rel="noopener noreferrer" style={{ fontSize: '13px', color: '#111' }}>Ver página ↗</a>
           </div>
 
           {/* H1 */}
@@ -121,8 +170,8 @@ export default function AdminCategoriasPage() {
               <label htmlFor="titulo" style={{ ...L, marginBottom: 0 }}>Título de la página (H1)</label>
               <span style={contador(form.titulo.length, LIMITE_TITULO_PAGINA)}>{form.titulo.length} / {LIMITE_TITULO_PAGINA}</span>
             </div>
-            <input id="titulo" name="titulo" value={form.titulo} onChange={handleChange} maxLength={LIMITE_TITULO_PAGINA} placeholder={DEFECTO_COSMETICOS.h1} style={S} />
-            <p style={nota}>Va debajo de los productos, arriba del texto. Vacío = &quot;{DEFECTO_COSMETICOS.h1}&quot;. Siempre se muestra, aunque el texto esté apagado.</p>
+            <input id="titulo" name="titulo" value={form.titulo} onChange={handleChange} maxLength={LIMITE_TITULO_PAGINA} placeholder={defecto.h1} style={S} />
+            <p style={nota}>Va debajo de los productos, arriba del texto. Vacío = &quot;{defecto.h1}&quot;. Siempre se muestra, aunque el texto esté apagado.</p>
           </div>
 
           {/* Texto */}
@@ -141,10 +190,10 @@ export default function AdminCategoriasPage() {
             </div>
             {verPrevia ? (
               <div style={{ border: '1px solid #DDD', borderRadius: '6px', overflow: 'hidden' }}>
-                {/* Mismas clases que la tienda (globals.css): se ve como en /cosmeticos */}
+                {/* Mismas clases que la tienda (globals.css): se ve como en la página */}
                 <section className="texto-categoria" style={{ padding: '0 24px 32px', opacity: form.activo ? 1 : 0.5 }}>
                   <div className="texto-categoria-caja" style={{ borderTop: 'none', paddingTop: '24px' }}>
-                    <div className="texto-categoria-h1">{form.titulo.trim() || DEFECTO_COSMETICOS.h1}</div>
+                    <div className="texto-categoria-h1">{form.titulo.trim() || defecto.h1}</div>
                     {form.contenido.trim() && form.activo && <div className="texto-categoria-cuerpo"><ReactMarkdown>{form.contenido}</ReactMarkdown></div>}
                     {!form.activo && <p style={{ fontSize: '13px', color: '#B26A00', margin: '8px 0 0' }}>Texto apagado: en la tienda solo se ve el título.</p>}
                     {form.activo && !form.contenido.trim() && <p style={{ fontSize: '13px', color: '#888', margin: '8px 0 0' }}>Sin texto: en la tienda solo se ve el título.</p>}
@@ -165,11 +214,11 @@ export default function AdminCategoriasPage() {
           <CamposGoogle
             titulo={form.seo_title}
             descripcion={form.seo_description}
-            tituloAuto={DEFECTO_COSMETICOS.seoTitle}
-            descripcionAuto={DEFECTO_COSMETICOS.seoDescription}
-            notaTitulo="Vacío = el título de siempre. Se publica tal cual: si quieres la marca de la tienda al final, escríbela."
-            notaDescripcion="Vacío = la descripción de siempre."
-            ruta={DEFECTO_COSMETICOS.ruta}
+            tituloAuto={defecto.title}
+            descripcionAuto={defecto.description}
+            notaTitulo={esTodas ? 'Vacío = el título de siempre. Se publica tal cual: si quieres la marca de la tienda al final, escríbela.' : 'Vacío = el título automático de arriba. Se publica tal cual: si quieres la marca de la tienda al final, escríbela.'}
+            notaDescripcion={esTodas ? 'Vacío = la descripción de siempre.' : 'Vacío = la descripción automática.'}
+            ruta={ruta.replace(/^\//, '')}
             onChange={handleChange}
             estiloCampo={S}
             estiloEtiqueta={L}

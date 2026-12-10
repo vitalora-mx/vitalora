@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPLEMENTOS_ACTIVO, productoVisible, videoVisible } from '@/lib/tienda'
 import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
+import { CATEGORIAS_COSMETICOS } from '@/lib/categorias-cosmeticos'
 
 const BASE = 'https://vitalora.com.mx'
 
@@ -71,6 +72,9 @@ export async function GET() {
 
   // Paginas de productos (leidas de Supabase)
   let paginasProductos: Entrada[] = []
+  // Subcategorías de cosméticos (/cosmeticos/serum…): solo las que tienen al menos un producto activo
+  // (las vacías existen pero no se indexan; entran solas al tener su primer producto)
+  let paginasCategorias: Entrada[] = []
   try {
     const { data } = await supabase
       .from('productos')
@@ -78,6 +82,10 @@ export async function GET() {
       .eq('activo', true)
 
     if (data) {
+      const conProductos = new Set(data.filter((p) => p.tipo === 'cosmetico').map((p) => p.categoria))
+      paginasCategorias = CATEGORIAS_COSMETICOS
+        .filter((c) => conProductos.has(c.nombre))
+        .map((c) => ({ url: `${BASE}/cosmeticos/${c.slug}`, changeFrequency: 'daily' as const, priority: 0.8 }))
       paginasProductos = data.filter(productoVisible).map((p) => {
         const ruta = p.tipo === 'suplemento' ? 'suplementos' : 'cosmeticos'
         return {
@@ -136,7 +144,7 @@ export async function GET() {
     console.error('Error generando sitemap de guías:', e)
   }
 
-  return new Response(aXml([...paginasFijas, ...paginasProductos, ...paginasVideos, ...paginasGuias]), {
+  return new Response(aXml([...paginasFijas, ...paginasProductos, ...paginasVideos, ...paginasGuias, ...paginasCategorias]), {
     headers: {
       'Content-Type': 'application/xml',
       'Cache-Control': 'public, max-age=3600, s-maxage=3600',

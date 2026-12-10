@@ -3,6 +3,7 @@
 import { useRef } from 'react'
 import Link from 'next/link'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { rutaCategoriaCosmetico } from '@/lib/categorias-cosmeticos'
 
 const CATEGORIAS = [
   { nombre: 'Sérum', img: '/images/categorias/cat-serum.webp' },
@@ -81,7 +82,7 @@ export default function CategoriasCarrusel() {
           {CATEGORIAS.map((cat) => (
             <Link
               key={cat.nombre}
-              href={`/cosmeticos?categoria=${encodeURIComponent(cat.nombre)}`}
+              href={rutaCategoriaCosmetico(cat.nombre)}
               style={{
                 flexShrink: 0,
                 width: cardW,

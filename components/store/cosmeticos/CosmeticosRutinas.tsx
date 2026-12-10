@@ -1,24 +1,10 @@
 'use client'
 import { useRef } from 'react'
 import { useIsMobile } from '@/hooks/useIsMobile'
+import { CATEGORIAS_COSMETICOS } from '@/lib/categorias-cosmeticos'
 
-const CATEGORIAS: { nombre: string; img: string; etiquetaArriba?: boolean }[] = [
-  { nombre: 'Limpiador & Exfoliante', img: '/images/categorias/cat-limpiador.webp' },
-  { nombre: 'Tónico & Mist', img: '/images/categorias/cat-tonico.webp' },
-  { nombre: 'Sérum', img: '/images/categorias/cat-serum.webp' },
-  { nombre: 'Crema & Balm', img: '/images/categorias/cat-crema.webp' },
-  { nombre: 'Protector Solar', img: '/images/categorias/cat-protector.webp' },
-  { nombre: 'Cuidado de Ojos', img: '/images/categorias/cat-ojos.webp' },
-  { nombre: 'Mascarillas & Parche', img: '/images/categorias/cat-mascarillas.webp' },
-  { nombre: 'Parches para Acné', img: '/images/categorias/cat-acne.webp' },
-  { nombre: 'Labios', img: '/images/categorias/cat-labios.webp' },
-  { nombre: 'Make Up', img: '/images/categorias/cat-makeup.webp' },
-  { nombre: 'Cuidado del Cabello', img: '/images/categorias/cat-cabello.webp' },
-  // Foto propia: el kit está abajo, así que el nombre va arriba para no taparlo
-  { nombre: 'Kits', img: '/images/inicio/kits.webp', etiquetaArriba: true },
-  { nombre: 'Mini Kits', img: '/images/categorias/cat-mini-kits.webp' },
-  { nombre: 'Cuidado Corporal', img: '/images/categorias/cat-corporal.webp' },
-]
+// Lista, fotos y direcciones: lib/categorias-cosmeticos.ts
+const CATEGORIAS = CATEGORIAS_COSMETICOS
 
 interface Props {
   rutinaActiva: string

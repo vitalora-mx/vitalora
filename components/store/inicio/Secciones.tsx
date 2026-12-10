@@ -6,6 +6,7 @@ import Link from 'next/link'
 import BotonLora from './BotonLora'
 import CarrilCategorias from './CarrilCategorias'
 import type { CategoriaInicio } from '@/lib/inicio'
+import { rutaCategoriaCosmetico } from '@/lib/categorias-cosmeticos'
 
 // ── Portada ─────────────────────────────────────────────────────────────────
 export function Portada() {
@@ -71,7 +72,7 @@ export function Categorias({ categorias }: { categorias: CategoriaInicio[] }) {
         enlace={<Link href="/cosmeticos" className="in-enlace">Ver todos los cosméticos →</Link>}
       >
         {categorias.map(c => (
-          <Link key={c.nombre} href={`/cosmeticos?categoria=${encodeURIComponent(c.nombre)}`} className="in-cat">
+          <Link key={c.nombre} href={rutaCategoriaCosmetico(c.nombre)} className="in-cat">
             <div className="in-cat-foto">
               <Image src={c.img} alt="" fill sizes="(max-width: 768px) 230px, 300px" style={c.encuadre ? { objectPosition: c.encuadre } : undefined} />
             </div>

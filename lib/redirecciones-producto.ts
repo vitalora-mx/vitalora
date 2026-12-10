@@ -11,6 +11,7 @@
 // ============================================================
 import { createServiceClient } from '@/lib/supabase/service'
 import { productoVisible } from '@/lib/tienda'
+import { rutaCategoriaCosmetico } from '@/lib/categorias-cosmeticos'
 
 export interface RedireccionProducto {
   destino: string
@@ -22,9 +23,10 @@ type Tipo = string | null | undefined
 const rutaProducto = (tipo: Tipo, slug: string) =>
   `/${tipo === 'suplemento' ? 'suplementos' : 'cosmeticos'}/producto/${slug}`
 
+// Cosméticos: dirección propia de la subcategoría (/cosmeticos/serum). Suplementos (pausados): como antes.
 const rutaCategoria = (tipo: Tipo, categoria: string | null | undefined) => {
-  const base = tipo === 'suplemento' ? '/suplementos' : '/cosmeticos'
-  return categoria ? `${base}?categoria=${encodeURIComponent(categoria)}` : base
+  if (tipo !== 'suplemento') return rutaCategoriaCosmetico(categoria)
+  return categoria ? `/suplementos?categoria=${encodeURIComponent(categoria)}` : '/suplementos'
 }
 
 // Slug con forma válida (evita consultas con basura en la URL)
