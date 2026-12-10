@@ -1,7 +1,8 @@
 'use client'
 import { useRef } from 'react'
+import Link from 'next/link'
 import { useIsMobile } from '@/hooks/useIsMobile'
-import { CATEGORIAS_COSMETICOS } from '@/lib/categorias-cosmeticos'
+import { CATEGORIAS_COSMETICOS, TODAS, rutaCategoriaCosmetico } from '@/lib/categorias-cosmeticos'
 
 // Lista, fotos y direcciones: lib/categorias-cosmeticos.ts
 const CATEGORIAS = CATEGORIAS_COSMETICOS
@@ -13,6 +14,14 @@ interface Props {
 
 export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Props) {
   const isMobile = useIsMobile()
+
+  // Las tarjetas son enlaces (Google encuentra las subcategorías desde aquí), pero un clic normal
+  // filtra al instante sin recargar, como antes. Ctrl/Cmd/Mayús o clic central: el navegador la abre aparte.
+  function elegir(e: React.MouseEvent<HTMLAnchorElement>, nombre: string) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    setRutinaActiva(nombre)
+  }
   const scrollRef = useRef<HTMLDivElement>(null)
 
   function scroll(dir: 'izq' | 'der') {
@@ -41,9 +50,15 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
         }}>
           Explora por categoría
         </div>
-        <button
-          onClick={() => setRutinaActiva('Todas')}
+        <Link
+          href={rutaCategoriaCosmetico(TODAS)}
+          prefetch={false}
+          onClick={e => elegir(e, TODAS)}
+          aria-current={rutinaActiva === TODAS ? 'page' : undefined}
+          className="rutina-enlace"
           style={{
+            display: 'inline-block',
+            textDecoration: 'none',
             padding: isMobile ? '8px 20px' : '10px 28px',
             border: '1px solid',
             borderColor: rutinaActiva === 'Todas' ? 'var(--gold)' : '#E8E0D5',
@@ -59,7 +74,7 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
           }}
         >
           ✦ Ver todas
-        </button>
+        </Link>
       </div>
 
       {/* Carrusel de categorias con foto */}
@@ -87,11 +102,18 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
             const activa = rutinaActiva === cat.nombre
             const arriba = cat.etiquetaArriba === true
             return (
-              <button
+              <Link
                 key={cat.nombre}
-                onClick={() => setRutinaActiva(cat.nombre)}
-                className="rutina-card"
+                href={rutaCategoriaCosmetico(cat.nombre)}
+                prefetch={false}
+                onClick={e => elegir(e, cat.nombre)}
+                aria-current={activa ? 'page' : undefined}
+                className="rutina-card rutina-enlace"
                 style={{
+                  display: 'inline-block',
+                  textDecoration: 'none',
+                  color: 'inherit',
+                  textAlign: 'center',
                   flexShrink: 0,
                   width: cardW,
                   border: 'none',
@@ -146,7 +168,7 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
                     {cat.nombre}
                   </div>
                 </div>
-              </button>
+              </Link>
             )
           })}
         </div>
@@ -161,6 +183,18 @@ export default function CosmeticosRutinas({ rutinaActiva, setRutinaActiva }: Pro
       <style>{`
         .rutinas-scroll::-webkit-scrollbar { display: none; }
         .rutina-card:hover .rutina-img { transform: scale(1.08); }
+        /* Enlaces que se comportan como los botones de antes (globals.css): sin seleccionar texto,
+           sin la vista previa del enlace al mantener presionado en iPhone, sin arrastrar la foto,
+           y se encogen un poco al presionar */
+        .rutina-enlace {
+          -webkit-touch-callout: none;
+          -webkit-user-select: none;
+          user-select: none;
+          -webkit-user-drag: none;
+        }
+        .rutina-enlace img { -webkit-user-drag: none; }
+        .rutina-card { transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+        .rutina-enlace:active { scale: 0.97; }
       `}</style>
     </div>
   )
