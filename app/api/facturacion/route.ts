@@ -27,7 +27,7 @@ async function verificarPedido(pedidoId: unknown, email: unknown) {
 
   const { data: pedido } = await createServiceClient()
     .from('pedidos')
-    .select('id, email, estado, total, puntos_usados, forma_pago, created_at, requiere_factura, factura_estado, factura_pdf_path, factura_xml_path')
+    .select('id, email, user_id, estado, total, puntos_usados, forma_pago, created_at, requiere_factura, factura_estado, factura_pdf_path, factura_xml_path')
     .eq('id', id)
     .maybeSingle()
 
@@ -35,9 +35,13 @@ async function verificarPedido(pedidoId: unknown, email: unknown) {
   const NO_COINCIDE = { error: 'No encontramos un pedido con ese número y ese correo.', status: 404 } as const
   if (!pedido) return NO_COINCIDE
 
-  // Verificar que el correo coincida (sin distinguir mayusculas/espacios)
-  if (String(pedido.email).trim().toLowerCase() !== String(email).trim().toLowerCase()) {
-    return NO_COINCIDE
+  // Verificar que el correo coincida (sin distinguir mayusculas/espacios): el del pedido o, si el pedido
+  // es de una cuenta, el correo actual de esa cuenta (quien cambió su correo puede usar el nuevo)
+  const escrito = String(email).trim().toLowerCase()
+  if (String(pedido.email).trim().toLowerCase() !== escrito) {
+    if (!pedido.user_id) return NO_COINCIDE
+    const { data: cuenta } = await createServiceClient().auth.admin.getUserById(pedido.user_id)
+    if ((cuenta?.user?.email ?? '').toLowerCase() !== escrito) return NO_COINCIDE
   }
 
   // Solo se factura un pedido con pago confirmado

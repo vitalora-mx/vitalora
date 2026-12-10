@@ -139,13 +139,13 @@ function Sidebar({ usuario, onNavigate, onLogout }: { usuario: AdminUser; onNavi
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           Ver tienda
         </Link>
-        <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(245,240,232,0.1)', display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <Link href="/admin/mi-cuenta" onClick={onNavigate} title="Mi cuenta" style={{ padding: '16px 24px', borderTop: '1px solid rgba(245,240,232,0.1)', display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none', background: esActivo('/admin/mi-cuenta') ? 'rgba(201,169,97,0.08)' : 'transparent' }}>
           <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #C9A961, #D9BE7B)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Italiana', serif", color: '#0E0E0E', fontSize: '14px', flexShrink: 0 }}>{usuario.nombre.charAt(0).toUpperCase()}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: '13px', color: '#F5F0E8', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{usuario.nombre}</div>
-            <div style={{ fontSize: '11px', color: 'rgba(245,240,232,0.4)' }}>{ROL_LABEL[usuario.rol]}</div>
+            <div style={{ fontSize: '11px', color: 'rgba(245,240,232,0.4)' }}>{ROL_LABEL[usuario.rol]} · Mi cuenta</div>
           </div>
-        </div>
+        </Link>
         <button onClick={onLogout} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 24px', width: '100%', background: 'none', border: 'none', color: 'rgba(245,240,232,0.5)', cursor: 'pointer', fontSize: '12px', fontFamily: 'inherit', textAlign: 'left' }}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           Cerrar sesión
@@ -196,7 +196,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     revisarSesion()
     const intervalo = setInterval(revisarSesion, 5 * 60 * 1000)
-    return () => { cancelado = true; clearInterval(intervalo) }
+    // Mi cuenta avisa cuando cambia el nombre, para actualizarlo en el menú
+    window.addEventListener('vitalora:admin-actualizado', revisarSesion)
+    return () => { cancelado = true; clearInterval(intervalo); window.removeEventListener('vitalora:admin-actualizado', revisarSesion) }
   }, [pathname])
 
   async function handleLogin() {

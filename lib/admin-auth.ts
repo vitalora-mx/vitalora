@@ -114,5 +114,6 @@ export async function requireAdmin(
     return fallo(403, 'Tu rol no tiene permiso para esta acción.')
   }
 
-  return { ok: true, admin: { id: admin.id, email: admin.email, nombre: admin.nombre, rol } }
+  // El correo de Supabase Auth es el de verdad (admin_usuarios guarda una copia)
+  return { ok: true, admin: { id: admin.id, email: user.email ?? admin.email, nombre: admin.nombre, rol } }
 }

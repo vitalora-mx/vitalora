@@ -14,6 +14,7 @@ import MonederoRewards from '@/components/store/rewards/MonederoRewards'
 import CampoContrasena from '@/components/store/CampoContrasena'
 import EnlaceAviso from '@/components/store/EnlaceAviso'
 import AvisoPrivacidadCorto from '@/components/store/AvisoPrivacidadCorto'
+import SeguridadCuenta from '@/components/cuenta/SeguridadCuenta'
 
 interface Pedido {
   id: number; estado: string; total: number; subtotal: number; costo_envio: number
@@ -89,7 +90,16 @@ export default function CuentaPage() {
     if (t === 'pedidos' || (t === 'rewards' && REWARDS_LANZADO)) setTab(t)
     setMounted(true)
   }, [])
-  useEffect(() => { if (user) { cargarPerfil(); cargarPedidos(); cargarRegimenes(); cargarDirecciones() } }, [user?.id])
+  useEffect(() => { if (user) { cargarPerfil(); cargarPedidos(); cargarRegimenes(); cargarDirecciones(); refrescarCorreo() } }, [user?.id])
+
+  // El correo guardado en el navegador puede ser viejo (por ejemplo, si se confirmó un cambio de correo en otro dispositivo)
+  async function refrescarCorreo() {
+    const res = await fetchCliente('/api/cuenta/auth', { cache: 'no-store' })
+    if (!res.ok) return
+    const d = await res.json().catch(() => null)
+    const actual = useAuthStore.getState().user
+    if (d?.user?.id && d.user.id === actual?.id && d.user.email !== actual?.email) useAuthStore.getState().setAuth(d.user)
+  }
 
   useEffect(() => {
     const userId = user?.id
@@ -338,9 +348,13 @@ export default function CuentaPage() {
               <div><label style={L}>Nombre</label><input name="nombre" value={perfilForm.nombre} onChange={handlePerfilChange} style={S} /></div>
               <div><label style={L}>Apellido</label><input name="apellido" value={perfilForm.apellido} onChange={handlePerfilChange} style={S} /></div>
               <div><label style={L}>Teléfono</label><input name="telefono" value={perfilForm.telefono} onChange={handlePerfilChange} placeholder="10 dígitos" style={S} /></div>
-              <div><label style={L}>Email</label><input value={user?.email || ''} disabled style={{ ...S, background: '#F5F5F5', color: '#999' }} /></div>
             </div>
             <button onClick={guardarPerfil} disabled={saving} style={{ padding: '14px 32px', background: '#111', color: 'white', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>{saving ? 'Guardando...' : 'Guardar'}</button>
+          </div>
+        )}
+        {tab === 'perfil' && user && (
+          <div style={{ background: 'white', padding: isMobile ? '20px' : '32px', borderRadius: '12px', border: '1px solid #E5E5E5', marginTop: '20px' }}>
+            <SeguridadCuenta endpoint="/api/cuenta/seguridad" emailActual={user.email} pedir={fetchCliente} estiloInput={S} estiloEtiqueta={L} />
           </div>
         )}
 

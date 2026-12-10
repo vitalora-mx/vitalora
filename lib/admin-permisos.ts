@@ -24,6 +24,7 @@ export const TODAS_SECCIONES = [
   '/admin/reportes',
   '/admin/lora',
   '/admin/usuarios',             // Gestion de usuarios (solo dueno) - se crea en etapa 4
+  '/admin/mi-cuenta',            // Su propia cuenta (nombre, correo, contraseña): todos los roles
 ]
 
 // Que puede ver cada rol
@@ -49,6 +50,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/rewards',
     '/admin/reportes',
     '/admin/lora',
+    '/admin/mi-cuenta',
   ],
 
   // Editor: catalogo y contenido
@@ -59,6 +61,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/ritual',
     '/admin/resenas',
     '/admin/lora',
+    '/admin/mi-cuenta',
   ],
 
   // Ventas: operacion de pedidos + inventario
@@ -70,6 +73,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/inventario',
     '/admin/clientes',
     '/admin/rewards',
+    '/admin/mi-cuenta',
   ],
 }
 
