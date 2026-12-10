@@ -282,21 +282,19 @@ export default function ProductoCosmeticoCliente({ producto }: { producto: Produ
             ))}
           </div>
           <div style={{ maxWidth: '800px' }}>
-            {tabActiva === 'Descripción' && (
-              <div style={estiloMd} className="md-contenido">
-                <ReactMarkdown>{producto.descripcion || 'Sin descripción disponible.'}</ReactMarkdown>
+            {/* Descripción, Ingredientes y Cómo usar van siempre en el HTML (Google los lee);
+                solo se oculta la pestaña que no está activa */}
+            <div hidden={tabActiva !== 'Descripción'} style={estiloMd} className="md-contenido">
+              <ReactMarkdown>{producto.descripcion || 'Sin descripción disponible.'}</ReactMarkdown>
+            </div>
+            <div hidden={tabActiva !== 'Ingredientes'}>
+              <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '20px', color: 'var(--black)' }}>Ingredientes</h3>
+              <div style={{ fontSize: '14px', lineHeight: 2, color: 'var(--text-muted)' }} className="md-contenido">
+                <ReactMarkdown>{producto.ingredientes || 'No especificados.'}</ReactMarkdown>
               </div>
-            )}
-            {tabActiva === 'Ingredientes' && (
-              <div>
-                <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '20px', color: 'var(--black)' }}>Ingredientes</h3>
-                <div style={{ fontSize: '14px', lineHeight: 2, color: 'var(--text-muted)' }} className="md-contenido">
-                  <ReactMarkdown>{producto.ingredientes || 'No especificados.'}</ReactMarkdown>
-                </div>
-              </div>
-            )}
-            {tabActiva === 'Cómo usar' && producto.como_usar && (
-              <div>
+            </div>
+            {producto.como_usar && (
+              <div hidden={tabActiva !== 'Cómo usar'}>
                 <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '20px', color: 'var(--black)' }}>Modo de uso</h3>
                 {producto.como_usar.split('\n').filter(p => p.trim()).map((paso, i) => (
                   <div key={i} style={{ display: 'flex', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>

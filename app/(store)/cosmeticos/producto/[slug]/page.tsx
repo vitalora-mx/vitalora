@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { notFound, permanentRedirect, redirect } from 'next/navigation'
 import { createClient } from '@supabase/supabase-js'
 import { construirProductSchema } from '@/lib/structured-data'
+import { limpiarTexto, seoProducto } from '@/lib/seo-producto'
 import { ogImagenProducto } from '@/lib/compartir'
 import { buscarRedireccionProducto } from '@/lib/redirecciones-producto'
 import { productoVisible } from '@/lib/tienda'
@@ -13,22 +14,6 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
-
-// Limpia Markdown y espacios sobrantes para meta descriptions
-function limpiarTexto(txt: string): string {
-  return (txt || '')
-    .replace(/\*\*/g, '')
-    .replace(/[*_#`>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function recortar(txt: string, max: number): string {
-  if (txt.length <= max) return txt
-  const corte = txt.slice(0, max)
-  const ultimoEspacio = corte.lastIndexOf(' ')
-  return (ultimoEspacio > max * 0.6 ? corte.slice(0, ultimoEspacio) : corte).trim()
-}
 
 async function obtenerProducto(slug: string) {
   const { data, error } = await supabase
@@ -79,14 +64,10 @@ export async function generateMetadata(
   }
 
   const nombreLimpio = limpiarTexto(p.nombre)
-  // Nombre completo: cortado a 45 caracteres, los productos de una misma línea
-  // quedaban con el mismo título y Google los marcaba como duplicados
-  const title = p.seo_title || `${nombreLimpio} | Vitalora`
-
-  const base = limpiarTexto(p.descripcion) || nombreLimpio
-  const description =
-    p.seo_description ||
-    `${recortar(base, 120)}. Envío a todo México. Compra en Vitalora.`
+  // Lo escrito en el admin ("Título/Descripción para Google") o, si está vacío, lo automático:
+  // nombre completo (cortado, los productos de una misma línea quedaban duplicados) y una
+  // descripción que siempre termina en frase completa
+  const { title, description } = seoProducto(p)
 
   const url = `https://vitalora.com.mx/cosmeticos/producto/${p.slug}`
   const imagenes = (p.producto_imagenes || [])

@@ -253,12 +253,13 @@ export default function ProductoSuplementoCliente({ producto }: { producto: Prod
             ))}
           </div>
           <div style={{ maxWidth: '800px' }}>
-            {tabActiva === 'Descripción' && (
-              <div style={{ fontSize: '16px', lineHeight: 1.9, color: '#666' }} className="md-contenido">
-                <ReactMarkdown>{producto.descripcion || 'Sin descripción disponible.'}</ReactMarkdown>
-              </div>
-            )}
-            {tabActiva === 'Beneficios' && producto.beneficios && (
+            {/* Las pestañas de texto van siempre en el HTML (Google las lee); solo se oculta
+                la que no está activa. El hidden va en un contenedor sin display propio. */}
+            <div hidden={tabActiva !== 'Descripción'} style={{ fontSize: '16px', lineHeight: 1.9, color: '#666' }} className="md-contenido">
+              <ReactMarkdown>{producto.descripcion || 'Sin descripción disponible.'}</ReactMarkdown>
+            </div>
+            {producto.beneficios && (
+              <div hidden={tabActiva !== 'Beneficios'}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 {producto.para_quien && <p style={{ fontSize: '14px', color: '#999', marginBottom: '8px' }}>{producto.para_quien}</p>}
                 {producto.beneficios.map((b, i) => (
@@ -270,17 +271,16 @@ export default function ProductoSuplementoCliente({ producto }: { producto: Prod
                   </div>
                 ))}
               </div>
-            )}
-            {tabActiva === 'Ingredientes' && (
-              <div>
-                <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '20px', color: '#111' }}>Ingredientes</h3>
-                <div style={{ fontSize: '14px', lineHeight: 2, color: '#666' }} className="md-contenido">
-                  <ReactMarkdown>{producto.ingredientes || 'No especificados.'}</ReactMarkdown>
-                </div>
               </div>
             )}
-            {tabActiva === 'Cómo tomar' && producto.como_tomar && (
-              <div>
+            <div hidden={tabActiva !== 'Ingredientes'}>
+              <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '20px', color: '#111' }}>Ingredientes</h3>
+              <div style={{ fontSize: '14px', lineHeight: 2, color: '#666' }} className="md-contenido">
+                <ReactMarkdown>{producto.ingredientes || 'No especificados.'}</ReactMarkdown>
+              </div>
+            </div>
+            {producto.como_tomar && (
+              <div hidden={tabActiva !== 'Cómo tomar'}>
                 <h3 style={{ fontFamily: 'var(--font-cormorant), serif', fontSize: '24px', marginBottom: '24px', color: '#111' }}>Modo de uso</h3>
                 {producto.como_tomar.split('\n').filter(p => p.trim()).map((paso, i) => (
                   <div key={i} style={{ display: 'flex', gap: '16px', marginBottom: '16px', alignItems: 'flex-start' }}>
@@ -292,8 +292,8 @@ export default function ProductoSuplementoCliente({ producto }: { producto: Prod
                 ))}
               </div>
             )}
-            {tabActiva === 'Advertencias' && producto.advertencias && (
-              <div style={{ padding: '24px', background: '#FFFBF0', border: '1px solid #F0E8C8', borderRadius: '8px' }}>
+            {producto.advertencias && (
+              <div hidden={tabActiva !== 'Advertencias'} style={{ padding: '24px', background: '#FFFBF0', border: '1px solid #F0E8C8', borderRadius: '8px' }}>
                 <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
                   <span style={{ fontSize: '20px' }}>⚠️</span>
                   <div>

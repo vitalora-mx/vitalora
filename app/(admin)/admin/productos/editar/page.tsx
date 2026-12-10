@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { prepararFoto, motivoDeFalla } from '@/lib/reducir-imagen-cliente'
+import CamposGoogle from '@/components/admin/CamposGoogle'
 
 // Aviso del editor: verde si salió bien, rojo si algo falló (con la lista de qué y por qué)
 type Aviso = { texto: string; tipo: 'ok' | 'error'; lista?: string[] } | null
@@ -54,6 +55,7 @@ interface Producto {
   para_quien: string; advertencias: string; video_url: string; peso_g: number | null
   alto_cm: number | null; ancho_cm: number | null; largo_cm: number | null
   stock: number; sku: string | null; codigo_barras: string | null; activo: boolean
+  seo_title: string | null; seo_description: string | null
   producto_imagenes: { id: number; url: string; posicion: number }[]
   producto_videos: { id: number; youtube_url: string; titulo: string; posicion: number }[]
 }
@@ -71,6 +73,7 @@ const emptyForm = {
   descripcion: '', ingredientes: '', como_usar: '', tag: '', certificaciones: '', beneficios: '',
   para_quien: '', advertencias: '', como_tomar: '', video_url: '', peso_g: '', alto_cm: '',
   ancho_cm: '', largo_cm: '', stock: '0', sku: '', codigo_barras: '',
+  seo_title: '', seo_description: '',
 }
 
 function EditarProductoInner() {
@@ -161,6 +164,7 @@ function EditarProductoInner() {
             peso_g: p.peso_g ? String(p.peso_g) : '', alto_cm: p.alto_cm ? String(p.alto_cm) : '',
             ancho_cm: p.ancho_cm ? String(p.ancho_cm) : '', largo_cm: p.largo_cm ? String(p.largo_cm) : '',
             stock: String(p.stock || 0), sku: p.sku || '', codigo_barras: p.codigo_barras || '',
+            seo_title: p.seo_title || '', seo_description: p.seo_description || '',
           })
           if (p.categoria === 'Kits') {
             try {
@@ -580,6 +584,18 @@ function EditarProductoInner() {
           <div><label style={L}>Ingredientes</label><textarea name="ingredientes" value={form.ingredientes} onChange={handleChange} rows={3} style={{ ...S, resize: 'vertical' }} /></div>
           <div><label style={L}>{form.tipo === 'cosmetico' ? 'Cómo usar' : 'Cómo tomar'}</label><textarea name={form.tipo === 'cosmetico' ? 'como_usar' : 'como_tomar'} value={form.tipo === 'cosmetico' ? form.como_usar : form.como_tomar} onChange={handleChange} rows={3} style={{ ...S, resize: 'vertical' }} /></div>
         </div>
+
+        {/* Título y descripción para Google */}
+        <CamposGoogle
+          titulo={form.seo_title}
+          descripcion={form.seo_description}
+          nombre={form.nombre}
+          textoDescripcion={form.descripcion}
+          ruta={`${form.tipo === 'suplemento' ? 'suplementos' : 'cosmeticos'}/producto/${generarSlug(form.nombre) || 'nombre-del-producto'}`}
+          onChange={handleChange}
+          estiloCampo={S}
+          estiloEtiqueta={L}
+        />
 
         {/* Suplemento extras */}
         {form.tipo === 'suplemento' && (

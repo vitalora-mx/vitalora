@@ -4,6 +4,24 @@ import { requireAdmin } from '@/lib/admin-auth'
 import { rutasDeImagen } from '@/lib/optimizar-imagen'
 import { estadoProducto, MENSAJE_ARCHIVADO } from '@/lib/productos-admin'
 import { refrescarTienda } from '@/lib/refrescar-tienda'
+import { normalizarCampoSeo, LIMITE_TITULO_SEO, LIMITE_DESCRIPCION_SEO } from '@/lib/seo-producto'
+
+// "Título para Google" y "Descripción para Google": vacío -> null (se usa el automático).
+// Si vienen pasados del límite se rechaza el guardado en lugar de recortarlos en silencio.
+function camposSeo(campos: Record<string, unknown>): { seo_title?: string | null; seo_description?: string | null } | { error: string } {
+  const salida: { seo_title?: string | null; seo_description?: string | null } = {}
+  if ('seo_title' in campos) {
+    const r = normalizarCampoSeo(campos.seo_title, LIMITE_TITULO_SEO, 'Título para Google')
+    if ('error' in r) return r
+    salida.seo_title = r.valor
+  }
+  if ('seo_description' in campos) {
+    const r = normalizarCampoSeo(campos.seo_description, LIMITE_DESCRIPCION_SEO, 'Descripción para Google')
+    if ('error' in r) return r
+    salida.seo_description = r.valor
+  }
+  return salida
+}
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -48,6 +66,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json()
     const { videos, componentes, ...campos } = body
 
+    const seo = camposSeo(campos)
+    if ('error' in seo) return NextResponse.json({ error: seo.error }, { status: 400 })
+
     const { data: producto, error } = await supabaseAdmin
       .from('productos')
       .insert({
@@ -63,6 +84,7 @@ export async function POST(req: NextRequest) {
         ancho_cm: campos.ancho_cm || null, largo_cm: campos.largo_cm || null,
         stock: campos.stock || 0, sku: campos.sku || null,
         codigo_barras: campos.codigo_barras || null, activo: true,
+        seo_title: seo.seo_title ?? null, seo_description: seo.seo_description ?? null,
       })
       .select().single()
 
@@ -103,6 +125,10 @@ export async function PUT(req: NextRequest) {
     if (estado.archivado) return NextResponse.json({ error: MENSAJE_ARCHIVADO }, { status: 409 })
     // El archivado solo se cambia con PATCH (restaurar) o DELETE
     delete (campos as Record<string, unknown>).archivado
+
+    const seo = camposSeo(campos)
+    if ('error' in seo) return NextResponse.json({ error: seo.error }, { status: 400 })
+    Object.assign(campos, seo)
 
     const { data, error } = await supabaseAdmin
       .from('productos').update(campos).eq('id', id).or('archivado.is.null,archivado.eq.false').select().single()
