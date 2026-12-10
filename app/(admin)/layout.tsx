@@ -33,6 +33,7 @@ const SECCIONES: { label: string; items: NavItem[] }[] = [
       { label: 'Inventario', href: '/admin/inventario', icon: ICON('<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>') },
       { label: 'Productos', href: '/admin/productos', icon: ICON('<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>') },
       { label: 'Ritual', href: '/admin/ritual', icon: ICON('<path d="M12 2v20M2 12h20"/>') },
+      { label: 'Guías', href: '/admin/guias', icon: ICON('<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>') },
     ],
   },
   {

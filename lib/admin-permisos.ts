@@ -14,6 +14,7 @@ export const TODAS_SECCIONES = [
   '/admin/inventario',
   '/admin/productos',
   '/admin/ritual',
+  '/admin/guias',                // Guías (artículos de /guias)
   '/admin/resenas',
   '/admin/codigos',              // Cupones
   '/admin/influencers',
@@ -41,6 +42,7 @@ export const PERMISOS: Record<RolAdmin, string[]> = {
     '/admin/inventario',
     '/admin/productos',
     '/admin/ritual',
+    '/admin/guias',
     '/admin/resenas',
     '/admin/codigos',
     '/admin/influencers',

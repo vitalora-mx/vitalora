@@ -94,6 +94,7 @@ export default function Footer() {
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px', padding: 0, margin: 0 }}>
               {[
                 { label: 'Cosméticos', href: '/cosmeticos' },
+                { label: 'Guías', href: '/guias' },
                 ...(SUPLEMENTOS_ACTIVO ? [{ label: 'Suplementos', href: '/suplementos' }] : []),
                 ...(REWARDS_VISIBLE ? [{ label: 'Vitalora Rewards', href: '/rewards' }] : []),
                 { label: 'Nosotros', href: '/nosotros' },

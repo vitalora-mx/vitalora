@@ -58,6 +58,27 @@ ${imagenes}
     console.error('Error generando sitemap de imagenes:', e)
   }
 
+  // Portadas de las guías publicadas
+  try {
+    const { data } = await supabase
+      .from('guias')
+      .select('slug, titulo, portada_url')
+      .eq('estado', 'publicada')
+      .not('portada_url', 'is', null)
+
+    if (data && data.length > 0) {
+      entradas += '\n' + data.map((g: { slug: string; titulo: string; portada_url: string }) => `  <url>
+    <loc>${esc(`${BASE}/guias/${g.slug}`)}</loc>
+    <image:image>
+      <image:loc>${esc(g.portada_url)}</image:loc>
+      <image:title>${esc(g.titulo)}</image:title>
+    </image:image>
+  </url>`).join('\n')
+    }
+  } catch (e) {
+    console.error('Error generando sitemap de imagenes (guías):', e)
+  }
+
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">

@@ -74,5 +74,30 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Error generando sitemap de videos:', e)
   }
 
-  return [...paginasFijas, ...paginasProductos, ...paginasVideos]
+  // Guías publicadas (/guias solo si hay al menos una: vacía no se indexa)
+  let paginasGuias: MetadataRoute.Sitemap = []
+  try {
+    const { data } = await supabase
+      .from('guias')
+      .select('slug, updated_at, publicada_at')
+      .eq('estado', 'publicada')
+      .order('publicada_at', { ascending: false })
+
+    if (data && data.length > 0) {
+      paginasGuias = [
+        // La lista cambia cuando cambia cualquiera de sus guías
+        { url: `${BASE}/guias`, lastModified: new Date(Math.max(...data.map((g) => Date.parse(g.updated_at) || 0))), changeFrequency: 'weekly' as const, priority: 0.7 },
+        ...data.map((g) => ({
+          url: `${BASE}/guias/${g.slug}`,
+          lastModified: g.updated_at ? new Date(g.updated_at) : undefined,
+          changeFrequency: 'monthly' as const,
+          priority: 0.7,
+        })),
+      ]
+    }
+  } catch (e) {
+    console.error('Error generando sitemap de guías:', e)
+  }
+
+  return [...paginasFijas, ...paginasProductos, ...paginasVideos, ...paginasGuias]
 }

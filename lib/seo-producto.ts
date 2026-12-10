@@ -84,30 +84,36 @@ export function tituloAutomatico(nombre: string): string {
 // 2) si no cabe ni una con ese cierre: la primera oración sola, si cabe
 // 3) si la primera es demasiado larga: cortada en su última coma (o ;/:) que quepa
 // 4) si no hay dónde cortar: una frase hecha con el nombre del producto
-export function descripcionAutomatica(descripcion: string | null | undefined, nombre: string): string {
+// Las guías la usan sin cierre (opciones.cierre = null) y con su propia frase de respaldo.
+export function descripcionAutomatica(
+  descripcion: string | null | undefined,
+  nombre: string,
+  opciones: { cierre?: string | null; respaldo?: string } = {},
+): string {
   const max = LIMITE_DESCRIPCION_SEO
   const nombreLimpio = limpiarTexto(nombre)
   const lista = oraciones(descripcion || '')
+  const cierre = opciones.cierre === undefined ? CIERRE : opciones.cierre
+  const unir = (partes: string[]) => (cierre ? [...partes, cierre] : partes).join(' ')
 
   const elegidas: string[] = []
   for (const o of lista) {
-    const prueba = [...elegidas, o, CIERRE].join(' ')
-    if (prueba.length > max) break
+    if (unir([...elegidas, o]).length > max) break
     elegidas.push(o)
   }
-  if (elegidas.length > 0) return [...elegidas, CIERRE].join(' ')
+  if (elegidas.length > 0) return unir(elegidas)
 
   const primera = lista[0]
   if (primera) {
     const frase = primera.length <= max ? primera : recortarEnPausa(primera, max)
     if (frase) {
       // Si todavía cabe, se agrega el cierre de envío
-      const conCierre = `${frase} ${CIERRE}`
+      const conCierre = unir([frase])
       return conCierre.length <= max ? conCierre : frase
     }
   }
 
-  const generica = `Compra ${nombreLimpio} en Vitalora. Envío a todo México.`
+  const generica = opciones.respaldo ?? `Compra ${nombreLimpio} en Vitalora. Envío a todo México.`
   return generica.length <= max ? generica : `${nombreLimpio}.`
 }
 
