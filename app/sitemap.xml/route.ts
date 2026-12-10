@@ -1,16 +1,52 @@
-import { MetadataRoute } from 'next'
 import { createClient } from '@supabase/supabase-js'
 import { SUPLEMENTOS_ACTIVO, productoVisible, videoVisible } from '@/lib/tienda'
 import { REWARDS_LANZADO, REWARDS_VISIBLE } from '@/lib/rewards-config'
 
 const BASE = 'https://vitalora.com.mx'
 
-// Se guarda una hora; el admin lo refresca al momento al cambiar productos o videos (lib/refrescar-tienda.ts)
+// Sitemap principal. Es un Route Handler (igual que sitemap-imagenes.xml) y no app/sitemap.ts:
+// en Vercel, el sitemap.ts de Next quedaba congelado desde el despliegue y no se refrescaba
+// ni con el aviso del admin ni cada hora (10-dic-2026). Este sí: se guarda una hora y el admin
+// lo refresca al momento al cambiar productos, videos o guías (refrescarTienda / refrescarGuias).
 export const revalidate = 3600
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+interface Entrada {
+  url: string
+  lastModified?: Date
+  changeFrequency: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never'
+  priority: number
+}
+
+// Escapa caracteres especiales para XML
+function esc(txt: string): string {
+  return (txt || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+// Mismo formato que generaba Next con app/sitemap.ts
+function aXml(entradas: Entrada[]): string {
+  const urls = entradas.map((e) => [
+    '<url>',
+    `<loc>${esc(e.url)}</loc>`,
+    ...(e.lastModified && !isNaN(e.lastModified.getTime()) ? [`<lastmod>${e.lastModified.toISOString()}</lastmod>`] : []),
+    `<changefreq>${e.changeFrequency}</changefreq>`,
+    `<priority>${e.priority}</priority>`,
+    '</url>',
+  ].join('\n')).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls}
+</urlset>
+`
+}
+
+export async function GET() {
   // Paginas fijas del sitio
-  const paginasFijas: MetadataRoute.Sitemap = [
+  const paginasFijas: Entrada[] = [
     { url: `${BASE}/`, changeFrequency: 'daily', priority: 1 },
     { url: `${BASE}/cosmeticos`, changeFrequency: 'daily', priority: 0.9 },
     ...(SUPLEMENTOS_ACTIVO ? [{ url: `${BASE}/suplementos`, changeFrequency: 'daily' as const, priority: 0.9 }] : []),
@@ -33,7 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   )
 
   // Paginas de productos (leidas de Supabase)
-  let paginasProductos: MetadataRoute.Sitemap = []
+  let paginasProductos: Entrada[] = []
   try {
     const { data } = await supabase
       .from('productos')
@@ -55,7 +91,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Paginas de videos de Ritual
-  let paginasVideos: MetadataRoute.Sitemap = []
+  let paginasVideos: Entrada[] = []
   try {
     const { data } = await supabase
       .from('ritual_videos')
@@ -75,7 +111,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // Guías publicadas (/guias solo si hay al menos una: vacía no se indexa)
-  let paginasGuias: MetadataRoute.Sitemap = []
+  let paginasGuias: Entrada[] = []
   try {
     const { data } = await supabase
       .from('guias')
@@ -99,5 +135,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Error generando sitemap de guías:', e)
   }
 
-  return [...paginasFijas, ...paginasProductos, ...paginasVideos, ...paginasGuias]
+  return new Response(aXml([...paginasFijas, ...paginasProductos, ...paginasVideos, ...paginasGuias]), {
+    headers: {
+      'Content-Type': 'application/xml',
+      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+    },
+  })
 }
