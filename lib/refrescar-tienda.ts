@@ -22,7 +22,7 @@ export function refrescarTienda(motivo: string): void {
     revalidatePath('/ritual/videos')
     revalidatePath('/ritual/[slug]', 'page')
     revalidatePath('/sitemap-imagenes.xml')
-    revalidatePath('/sitemap.xml')
+    revalidatePath('/sitemap-paginas.xml')  // /sitemap.xml es solo el índice (no cambia)
   } catch (e) {
     // Nunca debe tumbar el guardado: en el peor caso la tienda se actualiza sola en una hora
     console.error(`No se pudo refrescar la tienda (${motivo}):`, e)

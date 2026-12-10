@@ -96,7 +96,7 @@ export function refrescarGuias(slugs: string[] = []): void {
     revalidatePath('/guias')
     revalidatePath('/guias/[slug]', 'page')
     for (const s of slugs) revalidatePath(`/guias/${s}`)
-    revalidatePath('/sitemap.xml')
+    revalidatePath('/sitemap-paginas.xml')  // /sitemap.xml es solo el índice (no cambia)
     revalidatePath('/sitemap-imagenes.xml')
   } catch (e) {
     console.error('No se pudo refrescar Guías:', e)
