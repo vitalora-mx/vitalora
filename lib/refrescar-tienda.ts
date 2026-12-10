@@ -4,10 +4,14 @@
 // una foto nueva o un precio nuevo tardaban hasta 60 minutos en verse.
 // En un Route Handler, revalidatePath marca la página y se regenera en la siguiente visita.
 // ============================================================
-import { revalidatePath } from 'next/cache'
+import { revalidatePath, revalidateTag } from 'next/cache'
+import { TAG_PRODUCTOS_LISTADO } from '@/lib/catalogo'
 
 export function refrescarTienda(motivo: string): void {
   try {
+    // /cosmeticos se arma en cada visita con los productos guardados una hora (lib/catalogo.ts):
+    // expire 0 = la siguiente visita ya lee los datos nuevos
+    revalidateTag(TAG_PRODUCTOS_LISTADO, { expire: 0 })
     revalidatePath('/')
     revalidatePath('/cosmeticos')
     revalidatePath('/suplementos')

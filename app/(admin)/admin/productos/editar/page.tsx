@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { prepararFoto, motivoDeFalla } from '@/lib/reducir-imagen-cliente'
 import CamposGoogle from '@/components/admin/CamposGoogle'
+import { tituloAutomatico, descripcionAutomatica } from '@/lib/seo-producto'
 
 // Aviso del editor: verde si salió bien, rojo si algo falló (con la lista de qué y por qué)
 type Aviso = { texto: string; tipo: 'ok' | 'error'; lista?: string[] } | null
@@ -589,8 +590,10 @@ function EditarProductoInner() {
         <CamposGoogle
           titulo={form.seo_title}
           descripcion={form.seo_description}
-          nombre={form.nombre}
-          textoDescripcion={form.descripcion}
+          tituloAuto={tituloAutomatico(form.nombre || 'Nombre del producto')}
+          descripcionAuto={descripcionAutomatica(form.descripcion, form.nombre || 'Nombre del producto')}
+          notaTitulo='Vacío = automático (el nombre + "| Vitalora"). Se publica tal cual: si quieres la marca de la tienda al final, escríbela.'
+          notaDescripcion="Vacío = automático: se arma con la descripción del producto y siempre termina en una frase completa."
           ruta={`${form.tipo === 'suplemento' ? 'suplementos' : 'cosmeticos'}/producto/${generarSlug(form.nombre) || 'nombre-del-producto'}`}
           onChange={handleChange}
           estiloCampo={S}

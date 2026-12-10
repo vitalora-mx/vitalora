@@ -137,3 +137,39 @@ body {
 .buscador-cabecera::placeholder { color: var(--buscador-ayuda); opacity: 1; }
 .buscador-cabecera::-webkit-search-cancel-button,
 .buscador-cabecera::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+
+/* /cosmeticos se arma en el servidor con el diseño de escritorio (useIsMobile no conoce el ancho
+   antes de hidratar). En celular se oculta hasta hidratar, como antes se veía el fondo vacío,
+   para que no aparezca un instante la cuadrícula de 4 columnas. El HTML ya trae todo el contenido. */
+@media (max-width: 768px) {
+  .pagina-listado:not([data-hidratado]) { visibility: hidden; }
+}
+
+/* Texto debajo de la cuadrícula de productos (components/store/TextoCategoria.tsx) */
+.texto-categoria { background: #F9F5F0; padding: 8px 40px 72px; }
+.texto-categoria-caja { max-width: 860px; margin: 0 auto; padding-top: 48px; border-top: 1px solid #E8E0D5; }
+.texto-categoria-h1 {
+  font-family: var(--font-italiana), serif; font-weight: 400; font-size: 28px; line-height: 1.25;
+  letter-spacing: 0.02em; color: var(--black); margin: 0 0 20px;
+}
+.texto-categoria-cuerpo { font-size: 15px; line-height: 1.9; color: var(--text-muted); }
+.texto-categoria-cuerpo p { margin: 0 0 16px; }
+.texto-categoria-cuerpo p:last-child { margin-bottom: 0; }
+.texto-categoria-cuerpo h2 {
+  font-family: var(--font-cormorant), serif; font-weight: 500; font-size: 22px; line-height: 1.3;
+  color: var(--black); margin: 32px 0 12px;
+}
+.texto-categoria-cuerpo h3 {
+  font-family: var(--font-cormorant), serif; font-weight: 600; font-size: 18px;
+  color: var(--black); margin: 24px 0 8px;
+}
+.texto-categoria-cuerpo strong { color: var(--black); font-weight: 600; }
+.texto-categoria-cuerpo a { color: var(--black); text-decoration: underline; text-underline-offset: 3px; }
+.texto-categoria-cuerpo ul, .texto-categoria-cuerpo ol { padding-left: 20px; margin: 0 0 16px; }
+.texto-categoria-cuerpo li { margin-bottom: 6px; }
+@media (max-width: 768px) {
+  .texto-categoria { padding: 0 16px 48px; }
+  .texto-categoria-caja { padding-top: 32px; }
+  .texto-categoria-h1 { font-size: 24px; margin-bottom: 16px; }
+  .texto-categoria-cuerpo { font-size: 14px; line-height: 1.8; }
+}

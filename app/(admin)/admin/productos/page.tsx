@@ -161,6 +161,7 @@ export default function AdminProductosPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <div><h1 style={{ fontSize: '28px', fontWeight: 700, color: '#111', margin: '0 0 4px' }}>Productos</h1><p style={{ fontSize: '14px', color: '#888', margin: 0 }}>{productos.length} registrados</p></div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <a href="/admin/productos/categorias" style={{ padding: '12px 20px', background: 'white', color: '#111', border: '1px solid #DDD', borderRadius: '8px', fontSize: '14px', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>Categorías</a>
           <a href="/admin/productos/marcas" style={{ padding: '12px 20px', background: 'white', color: '#111', border: '1px solid #DDD', borderRadius: '8px', fontSize: '14px', fontWeight: 600, textDecoration: 'none', display: 'inline-block' }}>Alias de marcas</a>
           <a href="/admin/productos/editar" target="_blank" rel="noopener noreferrer" style={{ padding: '12px 24px', background: '#111', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', textDecoration: 'none', display: 'inline-block' }}>+ Nuevo Producto</a>
         </div>
